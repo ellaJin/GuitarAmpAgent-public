@@ -1,5 +1,6 @@
 //frontend/src/pages/Login/Login.tsx
 import React, { useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import "./Login.css";
 import { useLogin } from "./useLogin";
 import { EyeIcon, EyeOffIcon } from "../../components/Icons";
@@ -164,9 +165,9 @@ export default function Login() {
                 </div>
 
                 <div className="forgot-password-container">
-                  <a href="/forgot-password" className="forgot-link">
+                  <Link to="/forgot-password" className="forgot-link">
                     Forgot password?
-                  </a>
+                  </Link>
                 </div>
               </div>
 
@@ -191,9 +192,9 @@ export default function Login() {
 
             <p className="signup-text">
               Don't have an account?{" "}
-              <a href="/register" className="signup-link">
+              <Link to="/register" className="signup-link">
                 Sign up
-              </a>
+              </Link>
             </p>
           </div>
         </div>

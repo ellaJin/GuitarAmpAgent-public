@@ -1,4 +1,11 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+/*These are tool from React Router
+Browserrouter enables page navigaion
+Routes connects a URL(a web address that tells you r browser where a specific 
+resource lives on the internet and how to fetch it) to a React component.
+Navigate redirects the user to another URL
+*/
+
 import Login from "./pages/Login/Login";
 import Bootstrap from "./pages/Bootstrap/Bootstrap";
 import Chat from "./pages/Chat/Chat";
@@ -11,12 +18,19 @@ import AdminHome from "./pages/Admin/AdminHome/AdminHome";
 import AddDocument from "./pages/Admin/AddDocument/AddDocument";
 import SongLibrary from "./pages/Songs/SongLibrary";
 import MyDevices from "./pages/MyDevices/MyDevices";
+/**Login, chat,and SongLibrary are import the page components */
 
+/** This creates the main app component
+ * App is the top-level component of the frontend. 
+ * it decides which page should be displayed.*/
 export default function App() {
+
   return (
     <BrowserRouter>
-      <Routes>
+
+      <Routes>{/* Routes contains all the available routes in the application */}
         {/* Default redirect */}
+        
         <Route path="/" element={<Navigate to="/login" replace />} />
 
         {/* Auth */}

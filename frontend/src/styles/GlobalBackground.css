@@ -1,4 +1,4 @@
-// frontend/src/styles/GlobalBackground.css 
+/* frontend/src/styles/GlobalBackground.css */
 html,
 body,
 #root {
@@ -19,8 +19,3 @@ body {
 
   background-attachment: fixed;
 }
-
-
-
-
-

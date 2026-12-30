@@ -1,3 +1,18 @@
 **/__pycache__/
 .env
 backend/.env
+
+# Uploaded manuals and device images (large, and not ours to publish)
+backend/uploads/
+backend/src/uploads/
+
+# Database dumps can contain user data
+full.sql
+
+# Installed packages and build output
+node_modules/
+dist/
+.venv/
+
+# Backup files
+*.bak

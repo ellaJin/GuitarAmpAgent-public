@@ -154,3 +154,7 @@
 .message-bubble.markdown-body tr:nth-child(even) {
   background: rgba(0,0,0,0.02);
 }
+/* Markdown inside AI bubbles: remove extra space at the top and bottom */
+.message-bubble.ai > :first-child { margin-top: 0; }
+.message-bubble.ai > :last-child { margin-bottom: 0; }
+.message-bubble.ai ul, .message-bubble.ai ol { padding-left: 1.2em; }

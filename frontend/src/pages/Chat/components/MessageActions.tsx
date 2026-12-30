@@ -115,6 +115,7 @@ export default function MessageActions({ content, messageId, userMessage = "", i
       setShowSaveForm(false);
     } catch (err) {
       console.error("[MessageActions] save to library failed:", err);
+      window.alert("Couldn't save to your library. Please try again.");
     } finally {
       setSavingToLib(false);
     }
@@ -156,7 +157,7 @@ export default function MessageActions({ content, messageId, userMessage = "", i
           {copied ? "Copied" : "Copy"}
         </button>
         <button className="msg-action-btn" onClick={handleSave} type="button">
-          {saved ? "Saved" : "Save"}
+          {saved ? "Downloaded" : "Download"}
         </button>
         {isToneRecipe && (
           savedToLib ? (

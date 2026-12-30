@@ -1,3 +1,4 @@
+//frontend/src/pages/Login/authSuccess.tsx
 import React, { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -17,11 +18,12 @@ const AuthSuccess = () => {
       console.log("Google Login Success, redirecting...");
 
       // 3. 跳转到主页面
-      navigate("/bootstrap");
+      // replace: true removes the /auth-success?token=... page from browser history
+      navigate("/bootstrap", { replace: true });
     } else {
       // 如果没有 token，说明认证失败，跳回登录页并显示错误
       console.error("Auth failed: No token found in URL");
-      navigate("/login?error=google_auth_failed");
+      navigate("/login?error=google_auth_failed", { replace: true });
     }
   }, [searchParams, navigate]);
 

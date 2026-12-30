@@ -1,5 +1,10 @@
 // /src/pages/Chat/Chat.tsx
+//第 1～25 行：匯入
+//CSS 樣式檔（6 個）
+//小元件：ChatSidebar（側邊欄）、IngestionBanner（文件處理進度條）、MessageActions（Copy / Save 按鈕）
+//hook：useChatLogic（剛才那個）、useIngestionJob、useConversations
 import React, { useState, useEffect } from "react";
+import ReactMarkdown from "react-markdown";
 
 // styles
 import "./styles/ChatLayout.css";
@@ -25,8 +30,10 @@ import { AbstractGuitarIcon, MenuIcon } from "../../components/Icons";
 import SettingsPanel from "../Setting/SettingsPanel";
 
 export default function Chat() {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  //第 27～30 行：這個頁面自己的狀態
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true); // 側邊欄開關
+  const [settingsOpen, setSettingsOpen] = useState(false); // 設定面板
+  const [showScrollBtn, setShowScrollBtn] = useState(false); // 回到底部按鈕
 
   const {
     messages, input, setInput, handleSend, loading, scrollRef, displayName,
@@ -43,6 +50,22 @@ export default function Chat() {
   const { job } = useIngestionJob(jobId);
 
   const onToggleSidebar = () => setIsSidebarOpen((p) => !p);
+
+  // ✅ 監聽訊息區滾動，決定是否顯示「回到底部」按鈕
+  const handleMessagesScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBtn(distanceFromBottom > 200);
+  };
+
+  // ✅ 平滑滾動到底部
+  const scrollToBottom = () => {
+    scrollRef.current?.scrollTo({
+      top: scrollRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  };
 
   return (
     <div className="chat-layout-root">
@@ -90,7 +113,11 @@ export default function Chat() {
         </header>
 
         {/* 中間內容區 */}
-        <div className="chat-messages" ref={scrollRef}>
+        <div
+          className="chat-messages"
+          ref={scrollRef}
+          onScroll={handleMessagesScroll}
+        >
           <IngestionBanner job={job} />
 
           {messages.length === 0 && (
@@ -126,7 +153,10 @@ export default function Chat() {
               <div key={id} className={`message-row ${role} ${isAI ? "has-actions" : ""}`}>
                 {isAI && <div className="avatar-mini">🤖</div>}
 
-                <div className={`message-bubble ${role}`}>{content}</div>
+                {/* AI answers come back as Markdown (##, **bold**, lists), so render them; user text stays plain */}
+                <div className={`message-bubble ${role}`}>
+                  {isAI ? <ReactMarkdown>{content}</ReactMarkdown> : content}
+                </div>
 
                 {/* ✅ Copy/Save 放在 AI 回覆外面右下 */}
                 {isAI && (
@@ -155,6 +185,18 @@ export default function Chat() {
             </div>
           )}
         </div>
+
+        {/* ✅ 回到底部按鈕 */}
+        {showScrollBtn && (
+          <button
+            type="button"
+            className="scroll-to-bottom-btn"
+            onClick={scrollToBottom}
+            aria-label="Scroll to bottom"
+          >
+            ↓
+          </button>
+        )}
 
         {/* 底部輸入區 */}
         <footer className="chat-input-area">
