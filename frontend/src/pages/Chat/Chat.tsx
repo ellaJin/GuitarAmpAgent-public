@@ -40,7 +40,12 @@ export default function Chat() {
     conversationId, startNewConversation, loadConversation,
   } = useChatLogic();
 
-  const { conversations, refresh: refreshConversations } = useConversations();
+  const {
+    conversations,
+    loading: conversationsLoading,
+    error: conversationsError,
+    refresh: refreshConversations,
+  } = useConversations();
 
   useEffect(() => {
     if (conversationId) refreshConversations();
@@ -76,6 +81,9 @@ export default function Chat() {
           displayName={displayName}
           onOpenSettings={() => setSettingsOpen(true)}
           conversations={conversations}
+          conversationsLoading={conversationsLoading}
+          conversationsError={conversationsError}
+          onRetryConversations={refreshConversations}
           activeConversationId={conversationId}
           onNewChat={startNewConversation}
           onSelectConversation={loadConversation}

@@ -9,6 +9,9 @@ interface SidebarProps {
   displayName: string;
   onOpenSettings: () => void;
   conversations: Conversation[];
+  conversationsLoading: boolean;
+  conversationsError: string | null;
+  onRetryConversations: () => void;
   activeConversationId: string | null;
   onNewChat: () => void;
   onSelectConversation: (id: string) => void;
@@ -31,6 +34,9 @@ export default function ChatSidebar({
   displayName,
   onOpenSettings,
   conversations,
+  conversationsLoading,
+  conversationsError,
+  onRetryConversations,
   activeConversationId,
   onNewChat,
   onSelectConversation,
@@ -62,6 +68,26 @@ export default function ChatSidebar({
 
       {/* Conversation list */}
       <div className="sidebar-conv-list">
+        {/* Loading: only when there is nothing to show yet, so a refresh doesn't flicker */}
+        {conversationsLoading && conversations.length === 0 && (
+          <div className="sidebar-conv-status">Loading chats...</div>
+        )}
+
+        {/* Error: say so, and let the user try again */}
+        {conversationsError && (
+          <div className="sidebar-conv-status error">
+            {conversationsError}{" "}
+            <button type="button" className="sidebar-retry-btn" onClick={onRetryConversations}>
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* Empty: a new user has no chats yet */}
+        {!conversationsLoading && !conversationsError && conversations.length === 0 && (
+          <div className="sidebar-conv-status">No chats yet</div>
+        )}
+
         {conversations.map((c) => (
           <button
             key={c.id}

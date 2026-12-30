@@ -20,13 +20,22 @@ export type Conversation = {
 
 export function useConversations() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  // loading: true while the list is being fetched
+  // error: a message to show when it fails (before, a failure just left an empty list)
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
+    setLoading(true);
     try {
       const { data } = await api.get<Conversation[]>("/conversations");
       setConversations(data ?? []);
+      setError(null);
     } catch (err) {
       console.error("[useConversations] fetch failed:", err);
+      setError("Couldn't load your chats.");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -34,5 +43,5 @@ export function useConversations() {
     refresh();
   }, [refresh]);
 
-  return { conversations, refresh };
+  return { conversations, loading, error, refresh };
 }
