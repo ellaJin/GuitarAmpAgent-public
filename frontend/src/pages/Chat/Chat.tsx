@@ -36,7 +36,7 @@ export default function Chat() {
   const [showScrollBtn, setShowScrollBtn] = useState(false); // 回到底部按鈕
 
   const {
-    messages, input, setInput, handleSend, loading, scrollRef, displayName,
+    messages, input, setInput, handleSend, loading, waiting, scrollRef, displayName,
     conversationId, startNewConversation, loadConversation,
   } = useChatLogic();
 
@@ -155,7 +155,15 @@ export default function Chat() {
 
                 {/* AI answers come back as Markdown (##, **bold**, lists), so render them; user text stays plain */}
                 <div className={`message-bubble ${role}`}>
-                  {isAI ? <ReactMarkdown>{content}</ReactMarkdown> : content}
+                  {/* Tone recipes are plain text with their own line breaks and spaces,
+                      so show them as-is. Other AI answers are Markdown. */}
+                  {isAI && !(msg.isToneRecipe || content.startsWith("Song:")) ? (
+                    <ReactMarkdown>{content}</ReactMarkdown>
+                  ) : isAI ? (
+                    <div style={{ whiteSpace: "pre-wrap" }}>{content}</div>
+                  ) : (
+                    content
+                  )}
                 </div>
 
                 {/* ✅ Copy/Save 放在 AI 回覆外面右下 */}
@@ -174,7 +182,7 @@ export default function Chat() {
           })}
 
           {/* ✅ Loading bubble */}
-          {loading && (
+          {waiting && (
             <div className="message-row ai">
               <div className="avatar-mini">🤖</div>
               <div className="message-bubble ai typing">

@@ -23,6 +23,9 @@ class LLMConfig:
     timeout_s: int = 60
     max_retries: int = 2
 
+    # Qwen only: None = model default, False = turn off thinking (faster, fewer tokens)
+    enable_thinking: Optional[bool] = None
+
 
 class LLMFactory:
     """
@@ -63,6 +66,12 @@ class LLMFactory:
                 max_tokens=cfg.max_tokens,
                 timeout=cfg.timeout_s,
                 max_retries=cfg.max_retries,
+                # DashScope option: turn the model's hidden "thinking" on or off
+                extra_body=(
+                    {"enable_thinking": cfg.enable_thinking}
+                    if cfg.enable_thinking is not None
+                    else None
+                ),
             )
 
         # Local / Fine-tuned 模型（兼容 vLLM、Ollama、LM Studio）

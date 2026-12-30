@@ -6,7 +6,7 @@
 // 從 React 拿三個 hook：useState、useEffect、useRef
 // api：專案裡統一呼叫後端的工具，放在 lib/api.ts（用 axios）
 import { useState, useEffect, useRef } from "react";
-import { api } from "../../lib/api";
+import { api, API_BASE_URL } from "../../lib/api";
 
 // ===== 訊息的「規格表」 =====
 // interface 是 TypeScript 的規格表，規定一則訊息一定要有哪些欄位、各是什麼型別。
@@ -24,7 +24,8 @@ export const useChatLogic = () => {
   // <Message[]>：告訴 TypeScript 這是「Message 的陣列」
   const [messages, setMessages] = useState<Message[]>([]); // 所有訊息，一開始是空陣列
   const [input, setInput] = useState(""); // 輸入框裡的文字
-  const [loading, setLoading] = useState(false); // 是否正在等 AI 回答
+  const [loading, setLoading] = useState(false); // 是否正在等 AI 回答（整個回答期間）
+  const [waiting, setWaiting] = useState(false); // 還沒收到第一個字（顯示「...」）
   const [displayName, setDisplayName] = useState("Guitarist"); // 使用者名字，預設 "Guitarist"
   const [conversationId, setConversationId] = useState<string | null>(null); // 目前對話的編號，新對話是 null
 
@@ -83,59 +84,95 @@ export const useChatLogic = () => {
     }
   }, []);
 
-  // ===== handleSend：送出訊息（最重要）=====
+  // ===== handleSend：送出訊息（Streaming 版本，像 ChatGPT 一樣一個字一個字出來）=====
+  // 後端 /chat/stream 會一行一行送 JSON 事件（NDJSON）：
+  //   start → token, token, token... → done   （出錯時是 error）
+  // 每收到一個 token，就把它加到 AI 訊息後面，畫面馬上更新。
+  // 這裡用 fetch 不用 axios，因為 fetch 可以「邊收邊讀」(res.body.getReader())。
   const handleSend = async () => {
-    // 空白訊息或正在等待中，就不送。trim() 去掉前後空白。
     if (!input.trim() || loading) return;
 
-    // 先把使用者的訊息顯示出來 → 清空輸入框 → 顯示「...」
-    // [...messages, userMsg]：... 是展開運算子，「把舊訊息全部複製一份，最後再加上新的」。
-    // React 規定要建立新陣列，不能直接修改舊的，畫面才會更新。
     const userMsg: Message = { role: "user", content: input.trim() };
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
     setInput("");
-    setLoading(true);
+    setLoading(true); // 整個回答期間：不能再送
+    setWaiting(true); // 還沒收到第一個字：顯示「...」
+
+    // AI 訊息固定放在使用者訊息的下一格
+    const aiIndex = nextHistory.length;
+    const setAiMessage = (msg: Message) =>
+      setMessages((prev) => [...prev.slice(0, aiIndex), msg]);
+
+    let answer = "";
+    let isToneRecipe = false;
+    let aiMessageId: string | undefined;
 
     try {
-      // 用 POST 呼叫後端的 /chat/query
-      // map：把每則訊息轉成後端要的格式。前端叫 "ai"，後端叫 "assistant"，所以要轉換。
-      // ? :：三元運算子，簡化版的 if-else
-      // 小改善點：每次都送「全部」歷史，對話越長越慢、越花 token，可以只送最近幾則。
-      const { data } = await api.post("/chat/query", {
-        message: userMsg.content,
-        history: nextHistory.map((m) => ({
-          role: m.role === "ai" ? "assistant" : "user",
-          content: m.content,
-        })),
-        conversation_id: conversationId,
+      const token = localStorage.getItem("access_token");
+      const res = await fetch(`${API_BASE_URL}/chat/stream`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          message: userMsg.content,
+          history: nextHistory.map((m) => ({
+            role: m.role === "ai" ? "assistant" : "user",
+            content: m.content,
+          })),
+          conversation_id: conversationId,
+        }),
       });
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
-      // ??：nullish coalescing。左邊是 null 或 undefined，就用右邊的值。
-      // 例如後端沒給 answer，就用空字串。
-      const aiMsg: Message = {
-        role: "ai",
-        content: data?.answer ?? "",
-        id: data?.ai_message_id ?? undefined,
-        isToneRecipe: data?.is_tone_recipe ?? false,
-      };
-      // setMessages((prev) => ...)：用「最新的舊值」來更新，避免抓到過期的資料。
-      setMessages((prev) => [...prev, aiMsg]);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = ""; // 還沒湊成完整一行的文字先放這裡
 
-      // 新對話第一次送出後，後端會給一個 conversation_id，存起來，之後的訊息都屬於這段對話。
-      if (data?.conversation_id) {
-        setConversationId(data.conversation_id);
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? ""; // 最後一段可能不完整，留到下一次
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+
+          if (event.type === "start") {
+            isToneRecipe = !!event.is_tone_recipe;
+            if (event.conversation_id) setConversationId(event.conversation_id);
+          } else if (event.type === "token") {
+            answer += event.text;
+            setWaiting(false); // 第一個字到了，關掉「...」
+            setAiMessage({ role: "ai", content: answer, isToneRecipe });
+          } else if (event.type === "done") {
+            aiMessageId = event.ai_message_id ?? undefined;
+          } else if (event.type === "error") {
+            throw new Error(event.message);
+          }
+        }
       }
+
+      // 結束後補上後端給的 id（Save to Library 需要它）
+      setAiMessage({
+        role: "ai",
+        content: answer || "Sorry, I couldn't come up with an answer. Please try again.",
+        id: aiMessageId,
+        isToneRecipe,
+      });
     } catch (error) {
-      // 失敗時顯示一則錯誤訊息，讓使用者知道出問題了。
-      // 小改善點：這句是簡體中文，但 App 介面是英文，可以改成英文。
       console.error("Chat error:", error);
-      setMessages((prev) => [
-        ...prev,
-        { role: "ai", content: "Sorry, something went wrong. Please try again in a moment." },
-      ]);
+      setAiMessage({
+        role: "ai",
+        content: "Sorry, something went wrong. Please try again in a moment.",
+      });
     } finally {
-      // finally：不管成功或失敗都一定會執行，所以「...」一定會被關掉。
+      setWaiting(false);
       setLoading(false);
     }
   };
@@ -174,6 +211,7 @@ export const useChatLogic = () => {
     setInput,
     handleSend,
     loading,
+    waiting,
     scrollRef,
     displayName,
     conversationId,

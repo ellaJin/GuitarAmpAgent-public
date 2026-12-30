@@ -1,4 +1,5 @@
 # app/service/chat_handlers/tone_recipe_handler.py
+import logging
 import re
 from typing import Any, Dict, Optional, List, Tuple
 
@@ -12,6 +13,8 @@ from app.llm.prompts.tone_recipe import (
     build_tone_recipe_prompt,
     build_json_retry_prompt,
 )
+
+logger = logging.getLogger(__name__)
 
 RAG_TOOL_NAME = "search_manual_chunks"
 RAG_SNIPPET_MAX_CHARS = 3500
@@ -178,9 +181,15 @@ def _strip_code_fences(text: str) -> str:
 
 
 async def _invoke_llm(prompt: str) -> str:
-    model = get_llm()
+    # task="tone": more max_tokens, so the model has room to answer after thinking
+    model = get_llm("tone")
     out = await model.ainvoke(prompt) if hasattr(model, "ainvoke") else model.invoke(prompt)
-    raw = getattr(out, "content", None) or str(out)
+    raw = getattr(out, "content", None)
+    if not isinstance(raw, str) or not raw.strip():
+        # Empty answer. Before: str(out) turned the whole message object into text,
+        # and JSON parsing failed on it. Now we return "" so the retry below runs.
+        logger.warning("Tone recipe: the model returned an empty answer")
+        return ""
     return _strip_code_fences(raw)
 
 
@@ -243,7 +252,11 @@ async def handle_tone_recipe(req, ctx) -> str:
         # 2) retry 一次：强制 JSON-only
         retry_prompt = build_json_retry_prompt(prompt, f"{type(e1).__name__}: {e1}")
         text2 = await _invoke_llm(retry_prompt)
-        recipe = ToneRecipe.model_validate_json(text2)
+        try:
+            recipe = ToneRecipe.model_validate_json(text2)
+        except Exception:
+            logger.exception("Tone recipe: still not valid JSON after retry")
+            return "Sorry, I couldn't build a tone recipe this time. Please try again."
 
     # 3) 稳定渲染为多行文本（不再依赖模型换行）
     return recipe.to_text()

@@ -1,6 +1,8 @@
 # app/service/chat_service.py
 import logging
-from typing import List, Optional, Tuple
+from typing import AsyncIterator, List, Optional, Tuple
+
+from langchain_core.messages import AIMessageChunk
 
 from app.llm.tool_factory import ToolFactory
 from app.llm.agents.deep_agent import build_deep_agent
@@ -16,7 +18,7 @@ from app.service.chat_router import (
 from app.db import get_db_con
 
 from app.service.chat_handlers.inventory_handler import handle_inventory
-from app.service.chat_handlers.manual_qa_handler import handle_manual_qa
+from app.service.chat_handlers.manual_qa_handler import handle_manual_qa, build_manual_qa_inputs
 from app.service.chat_handlers.tone_recipe_handler import handle_tone_recipe
 
 logger = logging.getLogger(__name__)
@@ -54,21 +56,12 @@ def _dedupe_preserve_order(items: List[str]) -> List[str]:
     return out
 
 
-async def _run_deep_agent(
+def _build_agent_messages(
     req: ChatQueryRequest,
     ctx: ChatQueryContext,
     system_prompt: Optional[str] = None,
-    task: str = "default",
-) -> str:
-    """
-    你原来的 deep_agent 流程抽出来，方便 manual_qa handler 复用/将来扩展。
-    """
-    # tools = ToolFactory.get_tools(ctx.user_id, ctx.kb_source_id)
-    tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device)
-    graph = build_deep_agent(tools, task=task)
-
-    logger.info("tools=%s", [getattr(t, "name", str(t)) for t in tools])
-
+) -> list:
+    """System context + recent history + the new question, ready for the agent."""
     context_system = (
         "Current User Context:\n"
         f"- User Name: {ctx.user_name}\n"
@@ -83,7 +76,22 @@ async def _run_deep_agent(
         system_messages.append(("system", system_prompt))
     messages = system_messages + messages
     messages.append(("human", req.user_input))
+    return messages
 
+
+async def _run_deep_agent(
+    req: ChatQueryRequest,
+    ctx: ChatQueryContext,
+    system_prompt: Optional[str] = None,
+    task: str = "default",
+) -> str:
+    """Run the agent and return the full answer at once."""
+    tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device)
+    graph = build_deep_agent(tools, task=task)
+
+    logger.info("tools=%s", [getattr(t, "name", str(t)) for t in tools])
+
+    messages = _build_agent_messages(req, ctx, system_prompt)
     result_state = await graph.ainvoke({"messages": messages})
     msgs = result_state.get("messages", [])
 
@@ -108,6 +116,63 @@ async def _run_deep_agent(
 
     last_msg = msgs[-1]
     return getattr(last_msg, "content", None) or str(last_msg)
+
+
+async def _stream_deep_agent(
+    req: ChatQueryRequest,
+    ctx: ChatQueryContext,
+    system_prompt: Optional[str] = None,
+    task: str = "default",
+) -> AsyncIterator[str]:
+    """Same as _run_deep_agent, but gives back the answer piece by piece
+    while the AI is still writing it (streaming)."""
+    tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device)
+    graph = build_deep_agent(tools, task=task)
+    messages = _build_agent_messages(req, ctx, system_prompt)
+
+    # stream_mode="messages": LangGraph sends each small piece (token) of AI text
+    async for chunk, _meta in graph.astream({"messages": messages}, stream_mode="messages"):
+        # Only AI text. Skip tool results and the AI's tool-call requests.
+        if not isinstance(chunk, AIMessageChunk):
+            continue
+        if getattr(chunk, "tool_call_chunks", None):
+            continue
+        text = chunk.content if isinstance(chunk.content, str) else ""
+        if text:
+            yield text
+
+
+async def stream_chat_response(
+    req: ChatQueryRequest,
+    ctx: ChatQueryContext,
+    route: str,
+) -> AsyncIterator[str]:
+    """Streaming version of get_chat_response.
+    Manual and general questions stream word by word.
+    Inventory and tone recipes are built in one piece, so they are sent whole."""
+    try:
+        logger.info("route=%s (stream)", route)
+
+        if route == ROUTE_MANUAL_QA:
+            req1, guard = build_manual_qa_inputs(req, ctx)
+            async for text in _stream_deep_agent(req1, ctx, system_prompt=guard, task="qa"):
+                yield text
+            return
+
+        if route == ROUTE_OTHER:
+            req.user_input = f"(Technical Context: User is using {ctx.active_device.model}) {req.user_input}"
+            async for text in _stream_deep_agent(req, ctx):
+                yield text
+            return
+
+        # INVENTORY / TONE_RECIPE: not streamed, send the whole answer
+        yield await get_chat_response(req, ctx, route=route)
+
+    except ChatServiceError:
+        raise
+    except Exception as e:
+        logger.exception("Chat stream failed")
+        raise ChatServiceError("The chat service could not produce an answer") from e
 
 
 async def get_chat_response(

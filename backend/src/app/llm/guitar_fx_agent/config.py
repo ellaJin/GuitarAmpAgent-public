@@ -7,7 +7,17 @@ _llm_instances = {}
 # Temperature per kind of answer:
 # - "qa": manual questions need correct, stable facts -> low temperature
 # - "default": tone recipes and chat can be a bit more creative
-TEMPERATURES = {"default": 0.7, "qa": 0.2}
+TEMPERATURES = {"default": 0.7, "qa": 0.2, "tone": 0.7}
+
+# Max tokens per kind of answer.
+# qwen3.8-flash "thinks" first, and thinking uses tokens too.
+# Tone recipes have a long prompt and a long JSON answer, so 1024 was not enough:
+# the model used all 1024 tokens on thinking and returned an empty answer.
+MAX_TOKENS = {"tone": 4096}
+
+# Turn off thinking for tone recipes: filling in a JSON format does not need it.
+# With thinking on, the model used all tokens thinking -> empty answer -> retry -> ~75 s.
+THINKING = {"tone": False}
 
 
 def get_llm_config() -> LLMConfig:
@@ -37,5 +47,7 @@ def get_llm(task: str = "default"):
     if task not in _llm_instances:
         cfg = get_llm_config()
         cfg.temperature = TEMPERATURES.get(task, cfg.temperature)
+        cfg.max_tokens = MAX_TOKENS.get(task, cfg.max_tokens)
+        cfg.enable_thinking = THINKING.get(task, cfg.enable_thinking)
         _llm_instances[task] = LLMFactory.create(cfg)
     return _llm_instances[task]

@@ -1,6 +1,6 @@
 # app/service/chat_handlers/manual_qa_handler.py
 import logging
-from typing import Awaitable, Callable, Optional
+from typing import Awaitable, Callable, Optional, Tuple
 
 from app.schemas.chat import ChatQueryRequest, ChatQueryContext
 from app.llm.prompts.manual_qa import (
@@ -73,11 +73,12 @@ def _safe_extend_query(raw_query: str, device_name: str) -> str:
     return (extended or raw_query).strip()
 
 
-async def handle_manual_qa(
+def build_manual_qa_inputs(
     req: ChatQueryRequest,
     ctx: ChatQueryContext,
-    run_deep_agent: Callable[..., Awaitable[str]],
-) -> str:
+) -> Tuple[ChatQueryRequest, str]:
+    """Build the question and the system prompt for a manual question.
+    Used by both the normal answer and the streaming answer."""
     if ctx.active_device:
         device_name = f"{ctx.active_device.brand} {ctx.active_device.model}"
     else:
@@ -121,6 +122,16 @@ async def handle_manual_qa(
         user_name=user_name,
     )
     dynamic_guard = build_manual_qa_system_prompt(params)
+
+    return req1, dynamic_guard
+
+
+async def handle_manual_qa(
+    req: ChatQueryRequest,
+    ctx: ChatQueryContext,
+    run_deep_agent: Callable[..., Awaitable[str]],
+) -> str:
+    req1, dynamic_guard = build_manual_qa_inputs(req, ctx)
 
     # 4. Send the device-specific prompt as a real system message.
     # (Before: _inject_guard_into_req looked for fields ChatQueryRequest doesn't have,
