@@ -19,6 +19,7 @@ class CreateSongRequest(BaseModel):
 class UpdateSongRequest(BaseModel):
     name: Optional[str] = None
     notes: Optional[str] = None
+    raw_text: Optional[str] = None  # the AI answer, edited in Song Library
 
 
 @router.post("", status_code=201)
@@ -54,7 +55,9 @@ def update_song(
     body: UpdateSongRequest,
     user_id: str = Depends(get_current_user_id),
 ):
-    song = song_service.update_song(user_id, song_id, name=body.name, notes=body.notes)
+    song = song_service.update_song(
+        user_id, song_id, name=body.name, notes=body.notes, raw_text=body.raw_text
+    )
     if not song:
         raise HTTPException(status_code=404, detail="Song not found")
     return song

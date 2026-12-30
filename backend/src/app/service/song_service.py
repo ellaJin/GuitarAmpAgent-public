@@ -44,9 +44,9 @@ def get_song(user_id: str, song_id: str):
         return song_dao.get_song(conn, user_id, song_id)
 
 
-def update_song(user_id: str, song_id: str, name: str = None, notes: str = None):
+def update_song(user_id: str, song_id: str, name: str = None, notes: str = None, raw_text: str = None):
     with get_db_con() as conn:
-        updated = song_dao.update_song(conn, user_id, song_id, name=name, notes=notes)
+        updated = song_dao.update_song(conn, user_id, song_id, name=name, notes=notes, raw_text=raw_text)
         if updated:
             conn.commit()
     return get_song(user_id, song_id)

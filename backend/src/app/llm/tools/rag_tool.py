@@ -29,8 +29,13 @@ def search_local_docs_logic(query: str, user_id: str, kb_source_id: str) -> str:
             if not rows:
                 return "在当前设备的知识库中未找到相关信息。"
 
-            context = "\n---\n".join([r[0] for r in rows])
-            return context
+            # Label each piece with its source, so the AI can say where the answer came from
+            parts = []
+            for r in rows:
+                content, page, title = r[0], r[3], r[4]
+                source = f"[Source: {title}, page {page}]" if page else f"[Source: {title}]"
+                parts.append(f"{source}\n{content}")
+            return "\n---\n".join(parts)
 
     except Exception as e:
         print("[rag] ERROR:", repr(e))
