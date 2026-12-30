@@ -125,6 +125,12 @@ export const useChatLogic = () => {
           conversation_id: conversationId,
         }),
       });
+      // fetch doesn't go through the axios 401 check in lib/api.ts, so check here too
+      if (res.status === 401) {
+        localStorage.removeItem("access_token");
+        window.location.href = "/login";
+        return;
+      }
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
       const reader = res.body.getReader();

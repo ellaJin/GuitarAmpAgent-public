@@ -18,6 +18,7 @@ import AdminHome from "./pages/Admin/AdminHome/AdminHome";
 import AddDocument from "./pages/Admin/AddDocument/AddDocument";
 import SongLibrary from "./pages/Songs/SongLibrary";
 import MyDevices from "./pages/MyDevices/MyDevices";
+import ProtectedRoute from "./components/ProtectedRoute";
 /**Login, chat,and SongLibrary are import the page components */
 
 /** This creates the main app component
@@ -42,15 +43,18 @@ export default function App() {
         {/* Routing hub after login */}
         <Route path="/bootstrap" element={<Bootstrap />} />
 
-        {/* Onboarding */}
-        <Route path="/onboarding">
-          <Route path="device" element={<Device />} />
-        </Route>
+        {/* Pages that need a login: no valid token → /login */}
+        <Route element={<ProtectedRoute />}>
+          {/* Onboarding */}
+          <Route path="/onboarding">
+            <Route path="device" element={<Device />} />
+          </Route>
 
-        {/* Main feature */}
-        <Route path="/chat" element={<Chat />} />
-        <Route path="/songs" element={<SongLibrary />} />
-        <Route path="/devices" element={<MyDevices />} />
+          {/* Main feature */}
+          <Route path="/chat" element={<Chat />} />
+          <Route path="/songs" element={<SongLibrary />} />
+          <Route path="/devices" element={<MyDevices />} />
+        </Route>
 
         {/* Admin */}
         <Route path="/admin" element={<AdminHome />} />
