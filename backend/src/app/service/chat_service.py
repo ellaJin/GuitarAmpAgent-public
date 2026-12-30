@@ -1,5 +1,6 @@
 # app/service/chat_service.py
-from typing import List, Tuple
+import logging
+from typing import List, Optional, Tuple
 
 from app.llm.tool_factory import ToolFactory
 from app.llm.agents.deep_agent import build_deep_agent
@@ -18,13 +19,24 @@ from app.service.chat_handlers.inventory_handler import handle_inventory
 from app.service.chat_handlers.manual_qa_handler import handle_manual_qa
 from app.service.chat_handlers.tone_recipe_handler import handle_tone_recipe
 
+logger = logging.getLogger(__name__)
+
+
+class ChatServiceError(Exception):
+    """Raised when the chat service can't produce an answer (e.g. the AI call failed)."""
+
+
+# Memory management: only send the most recent messages to the AI.
+# Long chats made every request slower and cost more tokens.
+MAX_HISTORY_MESSAGES = 10
+
 
 def _history_to_messages(req: ChatQueryRequest) -> List[Tuple[str, str]]:
     messages: List[Tuple[str, str]] = []
     if not req.chat_history:
         return messages
 
-    for m in req.chat_history:
+    for m in req.chat_history[-MAX_HISTORY_MESSAGES:]:
         if m.role == "user":
             messages.append(("human", m.content))
         else:
@@ -42,7 +54,11 @@ def _dedupe_preserve_order(items: List[str]) -> List[str]:
     return out
 
 
-async def _run_deep_agent(req: ChatQueryRequest, ctx: ChatQueryContext) -> str:
+async def _run_deep_agent(
+    req: ChatQueryRequest,
+    ctx: ChatQueryContext,
+    system_prompt: Optional[str] = None,
+) -> str:
     """
     你原来的 deep_agent 流程抽出来，方便 manual_qa handler 复用/将来扩展。
     """
@@ -50,8 +66,7 @@ async def _run_deep_agent(req: ChatQueryRequest, ctx: ChatQueryContext) -> str:
     tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device)
     graph = build_deep_agent(tools)
 
-    print("[chat] tools_count =", len(tools))
-    print("[chat] tools_names =", [getattr(t, "name", str(t)) for t in tools])
+    logger.info("tools=%s", [getattr(t, "name", str(t)) for t in tools])
 
     context_system = (
         "Current User Context:\n"
@@ -61,7 +76,11 @@ async def _run_deep_agent(req: ChatQueryRequest, ctx: ChatQueryContext) -> str:
     )
 
     messages = _history_to_messages(req)
-    messages = [("system", context_system)] + messages
+    system_messages = [("system", context_system)]
+    if system_prompt:
+        # Extra task-specific rules, e.g. the manual Q&A prompt from manual_qa.py
+        system_messages.append(("system", system_prompt))
+    messages = system_messages + messages
     messages.append(("human", req.user_input))
 
     result_state = await graph.ainvoke({"messages": messages})
@@ -81,19 +100,29 @@ async def _run_deep_agent(req: ChatQueryRequest, ctx: ChatQueryContext) -> str:
             tool_names.append(name2)
 
     tool_names = _dedupe_preserve_order(tool_names)
-    print("[chat] tools_used =", tool_names if tool_names else "[] (no tool called)")
+    logger.info("tools_used=%s", tool_names or "none")
 
     if not msgs:
-        return "抱歉，我没能理解您的问题。"
+        return "Sorry, I couldn't understand your question. Could you rephrase it?"
 
     last_msg = msgs[-1]
     return getattr(last_msg, "content", None) or str(last_msg)
 
 
-async def get_chat_response(req: ChatQueryRequest, ctx: ChatQueryContext) -> str:
+async def get_chat_response(
+    req: ChatQueryRequest,
+    ctx: ChatQueryContext,
+    route: Optional[str] = None,
+) -> str:
+    """
+    Send the question to the right handler.
+    `route` is decided once in routers/chat.py and passed in, so the router
+    (and its LLM fallback) doesn't run twice for the same question.
+    """
     try:
-        route = route_query(req.user_input)
-        print("[chat] route =", route)
+        if route is None:
+            route = route_query(req.user_input)
+        logger.info("route=%s", route)
 
         # ---- INVENTORY (DB only) ----
         if route == ROUTE_INVENTORY:
@@ -125,5 +154,10 @@ async def get_chat_response(req: ChatQueryRequest, ctx: ChatQueryContext) -> str
         # return await _run_deep_agent(req, ctx)
 
     except Exception as e:
-        print(f"Chat Service Error: {str(e)}")
-        return f"对话服务出现异常: {str(e)}"
+        # Log the full error for developers, but don't send internal details to users
+        # or save them as an AI answer. routers/chat.py turns this into a clean error.
+        logger.exception("Chat service failed")
+        raise ChatServiceError("The chat service could not produce an answer") from e
+
+    # Should not be reached (every route returns above)
+    raise ChatServiceError(f"Unknown route: {route}")
