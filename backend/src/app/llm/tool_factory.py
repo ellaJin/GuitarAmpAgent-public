@@ -62,7 +62,10 @@ class ToolFactory:
             q = _extract_query(inp)
             if not q:
                 return "在当前设备的知识库中未找到相关信息。"
-            return search_local_docs_logic(query=q, user_id=user_id, kb_source_id=kb_source_id)
+            return search_local_docs_logic(
+                query=q, user_id=user_id, kb_source_id=kb_source_id,
+                device_model_id=device_model_id,
+            )
 
         tools.append(search_manual_chunks)
 

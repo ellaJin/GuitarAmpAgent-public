@@ -5,13 +5,13 @@ from app.llm.customize_class.QWen_embeddings import QWenEmbeddings
 
 embeddings = QWenEmbeddings()
 
-def search_local_docs_logic(query: str, user_id: str, kb_source_id: str) -> str:
+def search_local_docs_logic(query: str, user_id: str, kb_source_id: str, device_model_id: str = None) -> str:
     """
     工具逻辑层：将文本转向量，并在指定 kb_source 内检索 chunks
     """
     # （可选但强烈建议）简单日志，方便你确认确实定向到某个设备
     print("[rag] query =", query)
-    print("[rag] user_id =", user_id, "kb_source_id =", kb_source_id)
+    print("[rag] user_id =", user_id, "kb_source_id =", kb_source_id, "device_model_id =", device_model_id)
 
     # 1) 文本 -> 向量
     query_vec = embeddings.embed_query(query)
@@ -20,7 +20,10 @@ def search_local_docs_logic(query: str, user_id: str, kb_source_id: str) -> str:
     # 2) 调 DAO：按 kb_source_id 过滤
     try:
         with get_db_con() as conn:
-            rows = rag_dao.query_chunks_by_vector(conn, kb_source_id, vec_str,user_query=query)
+            rows = rag_dao.query_chunks_by_vector(
+                conn, kb_source_id, vec_str, user_query=query,
+                device_model_id=device_model_id, user_id=user_id,  # search all manuals of the device
+            )
             print("[rag] hits =", len(rows))
             for i, r in enumerate(rows[:6]):
                 # r = (content, dist, document_id)

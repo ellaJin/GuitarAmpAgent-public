@@ -42,6 +42,8 @@ def query_chunks_by_vector(
     user_query: str = "",
     limit: int = 6,
     boost_weight: float = 0.2,
+    device_model_id: Optional[str] = None,
+    user_id: Optional[str] = None,
 ):
     """
     Two-stage retrieval (Index-friendly + lightweight keyword rerank):
@@ -50,6 +52,21 @@ def query_chunks_by_vector(
     2) Outer query applies keyword boost only on the candidate pool and returns top `limit`.
     """
     boost_keyword = _detect_boost_keyword(user_query) or ""
+
+    # Which manuals to search:
+    # - With device_model_id: ALL manuals of this device model (e.g. GT-1 has 3 manuals,
+    #   each in its own kb_source). Only public ones or the user's own uploads,
+    #   so one user never sees another user's private files.
+    # - Without it: the old way, one kb_source only.
+    if device_model_id:
+        where_sql = (
+            "k.device_model_id = %s AND k.is_active "
+            "AND (k.is_public OR k.user_id::text = %s)"
+        )
+        where_params = (device_model_id, str(user_id or ""))
+    else:
+        where_sql = "d.kb_source_id = %s"
+        where_params = (kb_source_id,)
     # 取候選池（至少 20 筆或 limit 的 4 倍），確保加分後有機會把相關段落往前推
     candidate_limit = max(limit * 4, 20)
 
@@ -58,7 +75,7 @@ def query_chunks_by_vector(
         # (SET can't take a query parameter, so the int() keeps it safe.)
         cur.execute(f"SET LOCAL ivfflat.probes = {int(IVFFLAT_PROBES)}")
         cur.execute(
-            """
+            f"""
             WITH candidates AS (
                 SELECT
                     c.content,
@@ -68,7 +85,8 @@ def query_chunks_by_vector(
                     d.title
                 FROM chunks c
                 JOIN documents d ON d.id = c.document_id
-                WHERE d.kb_source_id = %s
+                JOIN kb_sources k ON k.id = d.kb_source_id
+                WHERE {where_sql}
                 ORDER BY c.embedding <=> %s::vector ASC
                 LIMIT %s
             )
@@ -88,7 +106,7 @@ def query_chunks_by_vector(
             """,
             (
                 vector_str,
-                kb_source_id,
+                *where_params,
                 vector_str,
                 candidate_limit,
                 boost_keyword,

@@ -174,7 +174,10 @@ async def main(limit=None, only=None):
         plain_label = judge(judge_llm, case, plain_answer)
         results.append({"q": case.question, "device": f"{brand} {model}", "page": case.page,
                         "rag": rag_label, "no_rag": plain_label,
-                        "rag_s": round(rag_s, 1), "no_rag_s": round(plain_s, 1)})
+                        "rag_s": round(rag_s, 1), "no_rag_s": round(plain_s, 1),
+                        # Save the texts too, so a failed question can be checked by hand
+                        "reference": case.answer,
+                        "rag_answer": rag_answer})
         print(f"[{i:2}/{len(cases)}] RAG={rag_label:9} ({rag_s:5.1f}s) | no RAG={plain_label:9} ({plain_s:5.1f}s) | {case.question}", flush=True)
 
     def summary(key, secs):
