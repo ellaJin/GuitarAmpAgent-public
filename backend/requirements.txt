@@ -9,8 +9,6 @@ pydantic-settings
 python-multipart
 
 # --- LLM  ---
-langchain>=1.0.0,<1.1.0
-langgraph>=1.0.0,<1.1.0
 deepagents>=0.1.5
 langchain-openai
 
@@ -21,3 +19,18 @@ numpy
 pandas
 matplotlib
 tiktoken
+email-validator
+
+PyMuPDF
+
+langchain-text-splitters
+
+dashscope
+
+langchain-deepseek
+
+
+
+langchain>=1.1.0
+langgraph>=1.1.0
+langgraph-prebuilt>=1.1.0

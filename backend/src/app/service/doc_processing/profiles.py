@@ -2,7 +2,8 @@
 from dataclasses import dataclass
 
 
-@dataclass(frozen=True)
+#frozen=True：建立之後就不能修改，避免切法在程式執行中被意外改掉
+@dataclass(frozen=True) #Python 的一種寫法，專門用來存資料，不用自己寫一堆設定程式
 class ChunkProfile:
     """
     Chunking profile (pure configuration).
@@ -11,10 +12,10 @@ class ChunkProfile:
     All values are in approximate "tokens" (or any consistent unit your splitter uses).
     """
     name: str
-    chunk_tokens: int
-    overlap_tokens: int
-    min_tokens: int = 200
-    max_tokens: int = 1400
+    chunk_tokens: int #每塊多大
+    overlap_tokens: int #重疊多少
+    min_tokens: int = 200 #最小多少
+    max_tokens: int = 1400#最大多少
 
     # Heuristic flags (optional, for future splitters)
     header_aware: bool = True          # try to split on headings first
