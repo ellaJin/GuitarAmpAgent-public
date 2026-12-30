@@ -2,7 +2,12 @@
 from app.core.config import settings
 from app.llm.llm_factory import LLMFactory, LLMConfig
 
-_llm_instance = None
+_llm_instances = {}
+
+# Temperature per kind of answer:
+# - "qa": manual questions need correct, stable facts -> low temperature
+# - "default": tone recipes and chat can be a bit more creative
+TEMPERATURES = {"default": 0.7, "qa": 0.2}
 
 
 def get_llm_config() -> LLMConfig:
@@ -27,9 +32,10 @@ def get_llm_config() -> LLMConfig:
     )
 
 
-def get_llm():
-    """Create the chat model once and reuse it (singleton)."""
-    global _llm_instance
-    if _llm_instance is None:
-        _llm_instance = LLMFactory.create(get_llm_config())
-    return _llm_instance
+def get_llm(task: str = "default"):
+    """Create one chat model per task and reuse it (singleton per task)."""
+    if task not in _llm_instances:
+        cfg = get_llm_config()
+        cfg.temperature = TEMPERATURES.get(task, cfg.temperature)
+        _llm_instances[task] = LLMFactory.create(cfg)
+    return _llm_instances[task]

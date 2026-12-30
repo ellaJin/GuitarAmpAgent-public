@@ -125,4 +125,5 @@ async def handle_manual_qa(
     # 4. Send the device-specific prompt as a real system message.
     # (Before: _inject_guard_into_req looked for fields ChatQueryRequest doesn't have,
     #  so the prompt was silently dropped and never reached the AI.)
-    return await run_deep_agent(req1, ctx, system_prompt=dynamic_guard)  
+    # task="qa": low temperature, so manual answers are accurate and consistent
+    return await run_deep_agent(req1, ctx, system_prompt=dynamic_guard, task="qa")  

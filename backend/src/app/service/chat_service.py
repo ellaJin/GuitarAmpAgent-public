@@ -58,13 +58,14 @@ async def _run_deep_agent(
     req: ChatQueryRequest,
     ctx: ChatQueryContext,
     system_prompt: Optional[str] = None,
+    task: str = "default",
 ) -> str:
     """
     你原来的 deep_agent 流程抽出来，方便 manual_qa handler 复用/将来扩展。
     """
     # tools = ToolFactory.get_tools(ctx.user_id, ctx.kb_source_id)
     tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device)
-    graph = build_deep_agent(tools)
+    graph = build_deep_agent(tools, task=task)
 
     logger.info("tools=%s", [getattr(t, "name", str(t)) for t in tools])
 
