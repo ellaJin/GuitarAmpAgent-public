@@ -124,7 +124,14 @@ def judge(judge_llm, case, candidate):
             answer=case.answer + " (If the assistant clearly says it's not in the manual, or says no, that is CORRECT.)",
             candidate=candidate[:3000],
         )
-    label = (judge_llm.invoke(prompt).content or "").strip().upper()
+    label = ""
+    for attempt in range(3):  # retry if the network drops
+        try:
+            label = (judge_llm.invoke(prompt).content or "").strip().upper()
+            break
+        except Exception as e:
+            print(f"  [judge] network error, retry {attempt + 1}/3: {e}", flush=True)
+            time.sleep(3)
     for k in SCORE:
         if k in label:
             return k
@@ -167,7 +174,11 @@ async def main(limit=None, only=None):
         rag_s = time.perf_counter() - t0
 
         t0 = time.perf_counter()
-        plain_answer = ask_without_rag(llm, case, brand, model)
+        try:
+            plain_answer = ask_without_rag(llm, case, brand, model)
+        except Exception as e:
+            # A network error on one question shouldn't stop the whole test
+            plain_answer = f"[ERROR] {e}"
         plain_s = time.perf_counter() - t0
 
         rag_label = judge(judge_llm, case, rag_answer)
