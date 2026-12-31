@@ -51,3 +51,10 @@ def get_llm(task: str = "default"):
         cfg.enable_thinking = THINKING.get(task, cfg.enable_thinking)
         _llm_instances[task] = LLMFactory.create(cfg)
     return _llm_instances[task]
+
+def get_eval_llm():
+    """LLM for the admin Eval page: same model as the app, temperature 0 for stable scores.
+    (Before the merge this used DeepSeek; now the whole app runs on one model.)"""
+    cfg = get_llm_config()
+    cfg.temperature = 0
+    return LLMFactory.create(cfg)

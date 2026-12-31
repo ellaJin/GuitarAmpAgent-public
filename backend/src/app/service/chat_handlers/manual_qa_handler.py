@@ -129,8 +129,9 @@ def build_manual_qa_inputs(
 async def handle_manual_qa(
     req: ChatQueryRequest,
     ctx: ChatQueryContext,
-    run_deep_agent: Callable[..., Awaitable[str]],
-) -> str:
+    run_deep_agent: Callable[..., Awaitable[Tuple[str, int]]],
+) -> Tuple[str, int]:
+    """Returns (answer, tokens_used)."""
     req1, dynamic_guard = build_manual_qa_inputs(req, ctx)
 
     # 4. Send the device-specific prompt as a real system message.

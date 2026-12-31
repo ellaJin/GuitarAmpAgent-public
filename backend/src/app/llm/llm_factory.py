@@ -66,6 +66,8 @@ class LLMFactory:
                 max_tokens=cfg.max_tokens,
                 timeout=cfg.timeout_s,
                 max_retries=cfg.max_retries,
+                # Send token usage with streamed answers too (needed for the usage quota)
+                stream_usage=True,
                 # DashScope option: turn the model's hidden "thinking" on or off
                 extra_body=(
                     {"enable_thinking": cfg.enable_thinking}

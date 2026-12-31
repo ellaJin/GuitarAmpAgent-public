@@ -140,12 +140,16 @@ export const useChatLogic = () => {
         return;
       }
       if (res.status === 429) {
-        // 訪客訊息用完了：顯示後端的說明（請註冊）
+        // 用量上限：訪客的 10 則用完，或一般帳號今天的次數 / token 用完。
+        // 顯示後端的說明（例如請註冊，或什麼時候重置）
         const body = await res.json().catch(() => null);
-        setGuestLeft(0);
+        if (isGuest) setGuestLeft(0);
         setAiMessage({
           role: "ai",
-          content: body?.detail ?? "You've reached the guest limit. Please sign up to keep chatting.",
+          content:
+            typeof body?.detail === "string"
+              ? body.detail
+              : "You've reached today's usage limit. Please try again later.",
         });
         return;
       }

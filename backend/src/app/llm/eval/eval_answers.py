@@ -145,7 +145,8 @@ async def ask_with_rag(case, kb, dm_id, brand, model):
         user_name="Eval",
         active_device=ActiveDeviceContext(device_model_id=str(dm_id), brand=brand, model=model, kb_source_id=str(kb)),
     )
-    return await chat_service.get_chat_response(req, ctx, route=ROUTE_MANUAL_QA)
+    answer, _tokens = await chat_service.get_chat_response(req, ctx, route=ROUTE_MANUAL_QA)
+    return answer
 
 
 def ask_without_rag(llm, case, brand, model):

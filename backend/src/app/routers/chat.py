@@ -12,6 +12,7 @@ from app.service.auth_service import get_current_user_info
 from app.service import chat_service
 from app.service import conversation_service
 from app.service import guest_service
+from app.service import quota_service
 from app.adapters.chat_adapter import to_chat_query_request, to_chat_query_context
 from app.service.chat_router import route_query, ROUTE_TONE_RECIPE
 from app.llm.guitar_fx_agent.config import get_llm_config
@@ -60,6 +61,11 @@ def _prepare_chat(request: ChatRequest, user_id: str):
                 ),
             )
 
+    # Daily usage limit (queries + tokens) for every user: reserves one query slot
+    # now, or raises 429. Done after the device check, so "please activate a device"
+    # doesn't use up a slot. If the AI call fails later, the slot is refunded.
+    quota_service.enforce_and_consume_query_quota(user_id)
+
     # 2) Persist user message and resolve conversation_id (before LLM call)
     #    Skipped for guests (conv_id stays None, so the AI answer isn't saved either)
     device_model_id = (active_device or {}).get("device_model_id")
@@ -107,10 +113,13 @@ async def chat_query(
     active_device, conv_id, req, ctx, route, guest_left = _prepare_chat(request, user_id)
 
     try:
-        answer = await chat_service.get_chat_response(req, ctx, route=route)
+        answer, tokens_used = await chat_service.get_chat_response(req, ctx, route=route)
     except chat_service.ChatServiceError:
-        # Don't save an error as an AI answer, and don't show internal details
+        # Give the query slot back, so a backend error doesn't use up the user's daily limit.
+        # Don't save an error as an AI answer, and don't show internal details.
+        quota_service.refund_query(user_id)
         raise HTTPException(status_code=502, detail=AI_UNAVAILABLE)
+    quota_service.record_token_usage(user_id, tokens_used)
 
     ai_msg_id = _save_ai_answer(conv_id, answer)
 
@@ -148,17 +157,26 @@ async def chat_stream(
         })
 
         parts = []
+        tokens_used = 0
         try:
             async for item in chat_service.stream_chat_response(req, ctx, route=route):
                 if isinstance(item, dict):
+                    if "tokens" in item:
+                        # Token count for the usage limit, not shown to the user
+                        tokens_used += item["tokens"] or 0
+                        continue
                     # Progress message, e.g. "Searching the manual..." (not part of the answer)
                     yield _event({"type": "status", "text": item.get("status", "")})
                     continue
                 parts.append(item)
                 yield _event({"type": "token", "text": item})
         except chat_service.ChatServiceError:
+            quota_service.refund_query(user_id)   # failed: give the query slot back
+            quota_service.record_token_usage(user_id, tokens_used)
             yield _event({"type": "error", "message": AI_UNAVAILABLE})
             return
+
+        quota_service.record_token_usage(user_id, tokens_used)
 
         # Save the full answer only after streaming is finished
         ai_msg_id = _save_ai_answer(conv_id, "".join(parts))

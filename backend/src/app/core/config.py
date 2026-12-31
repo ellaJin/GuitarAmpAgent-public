@@ -22,9 +22,6 @@ class Settings(BaseSettings):
     JWT_ALG: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
 
-    # --- Frontend address (used in password reset links) ---
-    FRONTEND_URL: str = "http://localhost:5173"
-
     # --- Email (optional). If not set, reset links are printed in the backend log. ---
     # Gmail: SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, SMTP_USER=you@gmail.com,
     #        SMTP_PASSWORD=<16-letter app password>, not your normal Gmail password
@@ -38,6 +35,12 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/auth/google/callback"
+
+    # --- Frontend (OAuth redirects + CORS) ---
+    FRONTEND_URL: str = "http://localhost:5173"
+
+    # --- Feature flags ---
+    ENABLE_ADMIN_ROUTES: bool = True
 
     # --- LLM models and API configuration ---
     DEEPSEEK_API_KEY: str | None = None
@@ -62,5 +65,9 @@ class Settings(BaseSettings):
     LANGSMITH_API_KEY: str | None = None
     LANGSMITH_ENDPOINT: str | None = None
     SERPAPI_KEY: str | None = None
+
+    # --- Email (Resend) ---
+    RESEND_API_KEY: str | None = None
+    RESEND_FROM_EMAIL: str = "onboarding@resend.dev"
 
 settings = Settings()

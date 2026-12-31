@@ -1,12 +1,14 @@
 # app/service/chat_service.py
+import json
 import logging
-from typing import AsyncIterator, List, Optional, Tuple, Union
+from typing import Any, AsyncIterator, List, Optional, Tuple, Union
 
-from langchain_core.messages import AIMessageChunk, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from app.llm.tool_factory import ToolFactory
 from app.llm.agents.deep_agent import build_deep_agent
 from app.schemas.chat import ChatQueryRequest, ChatQueryContext
+from app.utils.quality import compute_quality_flags
 
 from app.service.chat_router import (
     route_query,
@@ -22,16 +24,18 @@ from app.service.chat_handlers.manual_qa_handler import handle_manual_qa, build_
 from app.service.chat_handlers.tone_recipe_handler import handle_tone_recipe
 
 logger = logging.getLogger(__name__)
+quality_logger = logging.getLogger("quality")
 
-
-# Streaming gives back two kinds of items:
+# Streaming gives back three kinds of items:
 # - str: a piece of the answer text
-# - dict {"status": "..."}: what the AI is doing now (shown while the user waits)
+# - {"status": "..."}: what the AI is doing now (shown while the user waits)
+# - {"tokens": n}: tokens used, sent once at the end (for the usage quota, not shown)
 StreamItem = Union[str, dict]
 
 
 class ChatServiceError(Exception):
-    """Raised when the chat service can't produce an answer (e.g. the AI call failed)."""
+    """Raised when the chat service can't produce an answer (e.g. the AI call failed).
+    The router turns it into a clean 502 and refunds the user's query quota."""
 
 
 # Memory management: only send the most recent messages to the AI.
@@ -62,6 +66,26 @@ def _dedupe_preserve_order(items: List[str]) -> List[str]:
     return out
 
 
+def _sum_usage_tokens(msgs: List[Any]) -> int:
+    """Total tokens of all AI messages in a finished agent run (for the usage quota)."""
+    total = 0
+    for m in msgs:
+        if not isinstance(m, AIMessage):
+            continue
+        usage = getattr(m, "usage_metadata", None)
+        if usage:
+            total += usage.get("total_tokens") or 0
+        else:
+            quality_logger.warning(json.dumps({"event": "token_usage_missing", "handler": "deep_agent"}))
+    return total
+
+
+def _log_quality(response_text: str, source_count: int) -> None:
+    # grounded = the answer used manual search results; flags uncertain wording
+    quality = compute_quality_flags(response_text, source_count)
+    quality_logger.info(json.dumps({"event": "quality_flag", **quality}))
+
+
 def _build_agent_messages(
     req: ChatQueryRequest,
     ctx: ChatQueryContext,
@@ -90,9 +114,10 @@ async def _run_deep_agent(
     ctx: ChatQueryContext,
     system_prompt: Optional[str] = None,
     task: str = "default",
-) -> str:
-    """Run the agent and return the full answer at once."""
-    tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device)
+) -> Tuple[str, int]:
+    """Run the agent and return (full answer, tokens_used)."""
+    accumulator = {"source_count": 0}   # tools add how many sources they found
+    tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device, accumulator)
     graph = build_deep_agent(tools, task=task)
 
     logger.info("tools=%s", [getattr(t, "name", str(t)) for t in tools])
@@ -100,6 +125,7 @@ async def _run_deep_agent(
     messages = _build_agent_messages(req, ctx, system_prompt)
     result_state = await graph.ainvoke({"messages": messages})
     msgs = result_state.get("messages", [])
+    tokens_used = _sum_usage_tokens(msgs)
 
     tool_names: List[str] = []
     for m in msgs:
@@ -118,10 +144,12 @@ async def _run_deep_agent(
     logger.info("tools_used=%s", tool_names or "none")
 
     if not msgs:
-        return "Sorry, I couldn't understand your question. Could you rephrase it?"
+        return "Sorry, I couldn't understand your question. Could you rephrase it?", tokens_used
 
     last_msg = msgs[-1]
-    return getattr(last_msg, "content", None) or str(last_msg)
+    response_text = getattr(last_msg, "content", None) or str(last_msg)
+    _log_quality(response_text, accumulator["source_count"])
+    return response_text, tokens_used
 
 
 async def _stream_deep_agent(
@@ -131,10 +159,14 @@ async def _stream_deep_agent(
     task: str = "default",
 ) -> AsyncIterator[StreamItem]:
     """Same as _run_deep_agent, but gives back the answer piece by piece
-    while the AI is still writing it (streaming)."""
-    tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device)
+    while the AI is still writing it (streaming). Ends with {"tokens": n}."""
+    accumulator = {"source_count": 0}
+    tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device, accumulator)
     graph = build_deep_agent(tools, task=task)
     messages = _build_agent_messages(req, ctx, system_prompt)
+
+    tokens_used = 0
+    answer_parts: List[str] = []
 
     # stream_mode="messages": LangGraph sends each small piece (token) of AI text
     async for chunk, _meta in graph.astream({"messages": messages}, stream_mode="messages"):
@@ -145,6 +177,10 @@ async def _stream_deep_agent(
         # Only AI text from here. Skip anything else.
         if not isinstance(chunk, AIMessageChunk):
             continue
+        # Token usage arrives on the last chunk of each AI message (stream_usage=True)
+        usage = getattr(chunk, "usage_metadata", None)
+        if usage:
+            tokens_used += usage.get("total_tokens") or 0
         # The AI asked to use a tool -> tell the user what is happening
         if getattr(chunk, "tool_call_chunks", None):
             for tc in chunk.tool_call_chunks:
@@ -156,7 +192,11 @@ async def _stream_deep_agent(
             continue
         text = chunk.content if isinstance(chunk.content, str) else ""
         if text:
+            answer_parts.append(text)
             yield text
+
+    _log_quality("".join(answer_parts), accumulator["source_count"])
+    yield {"tokens": tokens_used}
 
 
 async def stream_chat_response(
@@ -172,20 +212,22 @@ async def stream_chat_response(
 
         if route == ROUTE_MANUAL_QA:
             req1, guard = build_manual_qa_inputs(req, ctx)
-            async for text in _stream_deep_agent(req1, ctx, system_prompt=guard, task="qa"):
-                yield text
+            async for item in _stream_deep_agent(req1, ctx, system_prompt=guard, task="qa"):
+                yield item
             return
 
         if route == ROUTE_OTHER:
             req.user_input = f"(Technical Context: User is using {ctx.active_device.model}) {req.user_input}"
-            async for text in _stream_deep_agent(req, ctx):
-                yield text
+            async for item in _stream_deep_agent(req, ctx):
+                yield item
             return
 
         # INVENTORY / TONE_RECIPE: not streamed, send the whole answer
         if route == ROUTE_TONE_RECIPE:
             yield {"status": "Building your tone recipe..."}
-        yield await get_chat_response(req, ctx, route=route)
+        answer, tokens_used = await get_chat_response(req, ctx, route=route)
+        yield answer
+        yield {"tokens": tokens_used}
 
     except ChatServiceError:
         raise
@@ -198,22 +240,23 @@ async def get_chat_response(
     req: ChatQueryRequest,
     ctx: ChatQueryContext,
     route: Optional[str] = None,
-) -> str:
+) -> Tuple[str, int]:
     """
-    Send the question to the right handler.
+    Send the question to the right handler. Returns (answer, tokens_used).
     `route` is decided once in routers/chat.py and passed in, so the router
     (and its LLM fallback) doesn't run twice for the same question.
+    Raises ChatServiceError if it fails, so the router can refund the quota.
     """
     try:
         if route is None:
             route = route_query(req.user_input)
         logger.info("route=%s", route)
 
-        # ---- INVENTORY (DB only) ----
+        # ---- INVENTORY (DB only, no LLM tokens) ----
         if route == ROUTE_INVENTORY:
             conn = get_db_con()
             try:
-                return handle_inventory(conn, ctx)
+                return handle_inventory(conn, ctx), 0
             finally:
                 try:
                     conn.close()
@@ -222,21 +265,21 @@ async def get_chat_response(
 
         # ---- MANUAL_QA ----
         if route == ROUTE_MANUAL_QA:
-            # 先走你现有 deep_agent 流程（下一步我们会把它挪进 manual_qa_handler）
             return await handle_manual_qa(req, ctx, _run_deep_agent)
 
         # ---- TONE_RECIPE ----
         if route == ROUTE_TONE_RECIPE:
-            return await handle_tone_recipe(req, ctx)
+            # ok=False means the handler gave a "couldn't make a recipe" message.
+            # That is still a real answer for the user, so it isn't an error here.
+            answer, tokens_used, _ok = await handle_tone_recipe(req, ctx)
+            return answer, tokens_used
 
         # ---- OTHER (fallback) ----
-        # 这里你可以直接 deep_agent，也可以简单闲聊
         if route == ROUTE_OTHER:
-            # 在这里手动给 req 注入一个基础指令，防止它完全变成无脑闲聊
-            # 这样即使是 OTHER，Agent 发现不会答时也会去调用 search_manual_chunks
+            # Add the device to the question, so if the agent can't answer from
+            # general knowledge it still calls search_manual_chunks
             req.user_input = f"(Technical Context: User is using {ctx.active_device.model}) {req.user_input}"
             return await _run_deep_agent(req, ctx)
-        # return await _run_deep_agent(req, ctx)
 
     except Exception as e:
         # Log the full error for developers, but don't send internal details to users

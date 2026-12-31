@@ -37,12 +37,11 @@ def _detect_boost_keyword(user_query: str) -> Optional[str]:
 
 def query_chunks_by_vector(
     conn,
-    kb_source_id: str,
+    device_model_id: str,
     vector_str: str,
     user_query: str = "",
     limit: int = 6,
     boost_weight: float = 0.2,
-    device_model_id: Optional[str] = None,
     user_id: Optional[str] = None,
 ):
     """
@@ -53,23 +52,20 @@ def query_chunks_by_vector(
     """
     boost_keyword = _detect_boost_keyword(user_query) or ""
 
-    # Which manuals to search:
-    # - With device_model_id: ALL manuals of this device model (e.g. GT-1 has 3 manuals,
-    #   each in its own kb_source). Only public ones or the user's own uploads,
-    #   so one user never sees another user's private files.
-    # - Without it: the old way, one kb_source only.
-    if device_model_id:
-        where_sql = (
-            "k.device_model_id = %s AND k.is_active "
-            "AND (k.is_public OR k.user_id::text = %s)"
-        )
-        where_params = (device_model_id, str(user_id or ""))
-    else:
-        where_sql = "d.kb_source_id = %s"
-        where_params = (kb_source_id,)
+    # Which manuals to search: ALL manuals of this device model (e.g. GT-1 has 3 manuals,
+    # each in its own kb_source). Only public ones or the user's own uploads,
+    # so one user never sees another user's private files.
+    where_sql = (
+        "k.device_model_id = %s AND k.is_active "
+        "AND (k.is_public OR k.user_id::text = %s)"
+    )
+    where_params = (device_model_id, str(user_id or ""))
     # 取候選池（至少 20 筆或 limit 的 4 倍），確保加分後有機會把相關段落往前推
     candidate_limit = max(limit * 4, 20)
 
+    # Scoped to all of this device's public kb_sources, not a single manual.
+    # Assumes admin-seeded public sources only; enabling private user uploads
+    # means extending this to (is_public = true OR user_id = <caller>).
     with conn.cursor() as cur:
         # SET LOCAL only lasts for this transaction, so other queries aren't affected.
         # (SET can't take a query parameter, so the int() keeps it safe.)
