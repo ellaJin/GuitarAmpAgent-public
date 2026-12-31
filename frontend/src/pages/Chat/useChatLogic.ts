@@ -26,6 +26,7 @@ export const useChatLogic = () => {
   const [input, setInput] = useState(""); // 輸入框裡的文字
   const [loading, setLoading] = useState(false); // 是否正在等 AI 回答（整個回答期間）
   const [waiting, setWaiting] = useState(false); // 還沒收到第一個字（顯示「...」）
+  const [statusText, setStatusText] = useState(""); // AI 目前在做什麼，例如 "Searching the manual..."
   const [displayName, setDisplayName] = useState("Guitarist"); // 使用者名字，預設 "Guitarist"
   const [conversationId, setConversationId] = useState<string | null>(null); // 目前對話的編號，新對話是 null
 
@@ -98,6 +99,7 @@ export const useChatLogic = () => {
     setInput("");
     setLoading(true); // 整個回答期間：不能再送
     setWaiting(true); // 還沒收到第一個字：顯示「...」
+    setStatusText("Thinking..."); // 讓使用者知道 AI 正在處理，不是當機
 
     // AI 訊息固定放在使用者訊息的下一格
     const aiIndex = nextHistory.length;
@@ -152,6 +154,10 @@ export const useChatLogic = () => {
           if (event.type === "start") {
             isToneRecipe = !!event.is_tone_recipe;
             if (event.conversation_id) setConversationId(event.conversation_id);
+          } else if (event.type === "status") {
+            // 後端送來的真實進度，例如 "Searching the manual..."
+            setStatusText(event.text);
+            setWaiting(true);
           } else if (event.type === "token") {
             answer += event.text;
             setWaiting(false); // 第一個字到了，關掉「...」
@@ -179,6 +185,7 @@ export const useChatLogic = () => {
       });
     } finally {
       setWaiting(false);
+      setStatusText("");
       setLoading(false);
     }
   };
@@ -218,6 +225,7 @@ export const useChatLogic = () => {
     handleSend,
     loading,
     waiting,
+    statusText,
     scrollRef,
     displayName,
     conversationId,

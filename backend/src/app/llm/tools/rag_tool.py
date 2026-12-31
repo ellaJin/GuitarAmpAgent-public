@@ -5,6 +5,13 @@ from app.llm.customize_class.QWen_embeddings import QWenEmbeddings
 
 embeddings = QWenEmbeddings()
 
+# Distance threshold: cosine distance, smaller = more similar.
+# From our eval logs: useful results were about 0.15-0.45,
+# and results for things NOT in the manual (e.g. Bluetooth) were about 0.56-0.60.
+# Results farther than this are not given to the AI, so it is less likely to
+# build an answer from unrelated text. Change this number and re-run the eval to compare.
+MAX_DISTANCE = 0.6
+
 def search_local_docs_logic(query: str, user_id: str, kb_source_id: str, device_model_id: str = None) -> str:
     """
     工具逻辑层：将文本转向量，并在指定 kb_source 内检索 chunks
@@ -28,6 +35,12 @@ def search_local_docs_logic(query: str, user_id: str, kb_source_id: str, device_
             for i, r in enumerate(rows[:6]):
                 # r = (content, dist, document_id)
                 print(f"[rag] #{i} dist={r[1]:.4f} doc={r[2]}")
+
+            # Drop results that are too far from the question
+            close_rows = [r for r in rows if r[1] is not None and r[1] <= MAX_DISTANCE]
+            if len(close_rows) < len(rows):
+                print(f"[rag] dropped {len(rows) - len(close_rows)} results with dist > {MAX_DISTANCE}")
+            rows = close_rows
 
             if not rows:
                 return "在当前设备的知识库中未找到相关信息。"

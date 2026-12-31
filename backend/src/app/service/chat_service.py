@@ -1,8 +1,8 @@
 # app/service/chat_service.py
 import logging
-from typing import AsyncIterator, List, Optional, Tuple
+from typing import AsyncIterator, List, Optional, Tuple, Union
 
-from langchain_core.messages import AIMessageChunk
+from langchain_core.messages import AIMessageChunk, ToolMessage
 
 from app.llm.tool_factory import ToolFactory
 from app.llm.agents.deep_agent import build_deep_agent
@@ -22,6 +22,12 @@ from app.service.chat_handlers.manual_qa_handler import handle_manual_qa, build_
 from app.service.chat_handlers.tone_recipe_handler import handle_tone_recipe
 
 logger = logging.getLogger(__name__)
+
+
+# Streaming gives back two kinds of items:
+# - str: a piece of the answer text
+# - dict {"status": "..."}: what the AI is doing now (shown while the user waits)
+StreamItem = Union[str, dict]
 
 
 class ChatServiceError(Exception):
@@ -123,7 +129,7 @@ async def _stream_deep_agent(
     ctx: ChatQueryContext,
     system_prompt: Optional[str] = None,
     task: str = "default",
-) -> AsyncIterator[str]:
+) -> AsyncIterator[StreamItem]:
     """Same as _run_deep_agent, but gives back the answer piece by piece
     while the AI is still writing it (streaming)."""
     tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device)
@@ -132,10 +138,21 @@ async def _stream_deep_agent(
 
     # stream_mode="messages": LangGraph sends each small piece (token) of AI text
     async for chunk, _meta in graph.astream({"messages": messages}, stream_mode="messages"):
-        # Only AI text. Skip tool results and the AI's tool-call requests.
+        # A tool result came back -> the AI will now write the answer
+        if isinstance(chunk, ToolMessage):
+            yield {"status": "Writing the answer..."}
+            continue
+        # Only AI text from here. Skip anything else.
         if not isinstance(chunk, AIMessageChunk):
             continue
+        # The AI asked to use a tool -> tell the user what is happening
         if getattr(chunk, "tool_call_chunks", None):
+            for tc in chunk.tool_call_chunks:
+                name = tc.get("name") if isinstance(tc, dict) else None
+                if name == "search_manual_chunks":
+                    yield {"status": "Searching the manual..."}
+                elif name:
+                    yield {"status": "Looking up effects..."}
             continue
         text = chunk.content if isinstance(chunk.content, str) else ""
         if text:
@@ -146,7 +163,7 @@ async def stream_chat_response(
     req: ChatQueryRequest,
     ctx: ChatQueryContext,
     route: str,
-) -> AsyncIterator[str]:
+) -> AsyncIterator[StreamItem]:
     """Streaming version of get_chat_response.
     Manual and general questions stream word by word.
     Inventory and tone recipes are built in one piece, so they are sent whole."""
@@ -166,6 +183,8 @@ async def stream_chat_response(
             return
 
         # INVENTORY / TONE_RECIPE: not streamed, send the whole answer
+        if route == ROUTE_TONE_RECIPE:
+            yield {"status": "Building your tone recipe..."}
         yield await get_chat_response(req, ctx, route=route)
 
     except ChatServiceError:

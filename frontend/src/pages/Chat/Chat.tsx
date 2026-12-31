@@ -36,7 +36,7 @@ export default function Chat() {
   const [showScrollBtn, setShowScrollBtn] = useState(false); // 回到底部按鈕
 
   const {
-    messages, input, setInput, handleSend, loading, waiting, scrollRef, displayName,
+    messages, input, setInput, handleSend, loading, waiting, statusText, scrollRef, displayName,
     conversationId, startNewConversation, loadConversation,
   } = useChatLogic();
 
@@ -194,6 +194,8 @@ export default function Chat() {
             <div className="message-row ai">
               <div className="avatar-mini">🤖</div>
               <div className="message-bubble ai typing">
+                {/* What the AI is doing now, so users know it isn't frozen */}
+                {statusText && <span className="typing-status">{statusText}</span>}
                 <span className="dot">.</span>
                 <span className="dot">.</span>
                 <span className="dot">.</span>

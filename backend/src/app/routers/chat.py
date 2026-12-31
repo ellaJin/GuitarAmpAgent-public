@@ -119,7 +119,7 @@ async def chat_stream(
     user_id: str = Depends(get_current_user_id),
 ):
     """New way: send the answer piece by piece while the AI writes it (like ChatGPT).
-    Events: start -> token, token, ... -> done   (or error)"""
+    Events: start -> status / token, token, ... -> done   (or error)"""
     _device, conv_id, req, ctx, route = _prepare_chat(request, user_id)
 
     async def events():
@@ -131,9 +131,13 @@ async def chat_stream(
 
         parts = []
         try:
-            async for text in chat_service.stream_chat_response(req, ctx, route=route):
-                parts.append(text)
-                yield _event({"type": "token", "text": text})
+            async for item in chat_service.stream_chat_response(req, ctx, route=route):
+                if isinstance(item, dict):
+                    # Progress message, e.g. "Searching the manual..." (not part of the answer)
+                    yield _event({"type": "status", "text": item.get("status", "")})
+                    continue
+                parts.append(item)
+                yield _event({"type": "token", "text": item})
         except chat_service.ChatServiceError:
             yield _event({"type": "error", "message": AI_UNAVAILABLE})
             return
