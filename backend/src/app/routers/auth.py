@@ -1,10 +1,11 @@
 # app/router/auth.py
 from fastapi import APIRouter, HTTPException, status, Depends
-from app.schemas.auth import RegisterIn, LoginIn, TokenOut
+from app.schemas.auth import RegisterIn, LoginIn, TokenOut, ForgotPasswordIn, ResetPasswordIn
 from app.core.security import create_access_token
 from app.service.google_auth_service import process_google_login
 from app.service import auth_service
 from app.service import guest_service
+from app.service import password_reset_service
 from app.core.auth import get_current_user_id
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -43,6 +44,26 @@ def login(data: LoginIn):
 #         )
 #
 #     return TokenOut(access_token=create_access_token(subject=user_id))
+
+
+# Same answer whether the email exists or not, so this page can't be used
+# to find out who has an account (account enumeration).
+FORGOT_PASSWORD_MESSAGE = "If an account with that email exists, we sent a reset link."
+
+
+@router.post("/forgot-password")
+def forgot_password(data: ForgotPasswordIn):
+    password_reset_service.request_password_reset(data.email)
+    return {"message": FORGOT_PASSWORD_MESSAGE}
+
+
+@router.post("/reset-password")
+def reset_password(data: ResetPasswordIn):
+    try:
+        password_reset_service.reset_password(data.token, data.new_password)
+    except password_reset_service.ResetTokenError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"message": "Your password has been changed. You can log in now."}
 
 
 @router.post("/guest", response_model=TokenOut)

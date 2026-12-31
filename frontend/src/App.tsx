@@ -13,6 +13,7 @@ import Register from "./pages/Register/Register";
 import Device from "./pages/Onboarding/Device/Device";
 import AuthSuccess from "./pages/Login/AuthSuccess";
 import ForgotPassword from "./pages/Login/ForgotPassword";
+import ResetPassword from "./pages/Login/ResetPassword";
 import DeviceAdmin from "./pages/Admin/DeviceAdmin/DeviceAdmin";
 import AdminHome from "./pages/Admin/AdminHome/AdminHome";
 import AddDocument from "./pages/Admin/AddDocument/AddDocument";
@@ -37,6 +38,7 @@ export default function App() {
         {/* Auth */}
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/auth-success" element={<AuthSuccess />} />
         <Route path="/register" element={<Register />} />
 
