@@ -1,5 +1,6 @@
 # app/service/effects/pipeline.py
 from __future__ import annotations
+import logging
 
 from typing import Callable, Optional, Tuple
 from collections import defaultdict
@@ -10,6 +11,8 @@ from app.service.effects.extractor_factory import EffectExtractorFactory
 from app.dao import effect_dao
 from app.service.effects.extract_router import EffectExtractRouter
 from app.service.effects.strategies import BrandExtractStrategy, BrandMatchResult
+
+logger = logging.getLogger(__name__)
 
 
 class EffectExtractionPipeline:
@@ -51,14 +54,14 @@ class EffectExtractionPipeline:
         """
         Returns: (total_effects_saved, processed_pages)
         """
-        print(f"[effects] pipeline.run document={document_id}")
+        logger.info(f"[effects] pipeline.run document={document_id}")
 
         # 1) Fetch candidate chunks
         with get_db_con() as conn:
             chunks = effect_dao.get_candidate_chunks(conn, document_id)
 
         if not chunks:
-            print("[effects] no candidate chunks found, exiting")
+            logger.info("[effects] no candidate chunks found, exiting")
             return (0, 0)
 
         # 2) Route to brand strategy
@@ -88,11 +91,11 @@ class EffectExtractionPipeline:
             try:
                 if not self._strategy.should_process_page(page_chunks):
                     skipped += 1
-                    print(f"[effects] page={page} SKIPPED by page gate "
+                    logger.warning(f"[effects] page={page} SKIPPED by page gate "
                           f"(strategy={self._match_result.brand_key})")
                     continue
 
-                print(f"[effects] page={page} PROCESSING "
+                logger.info(f"[effects] page={page} PROCESSING "
                       f"(strategy={self._match_result.brand_key}, "
                       f"n_chunks={len(page_chunks)})")
                 n = self._process_page(page, page_chunks)
@@ -101,7 +104,7 @@ class EffectExtractionPipeline:
             except Exception as e:
                 ok = False
                 err = e
-                print(f"[effects] page={page} FAILED: {e}")
+                logger.warning(f"[effects] page={page} FAILED: {e}")
             finally:
                 processed += 1
                 if on_chunk_done:
@@ -112,9 +115,9 @@ class EffectExtractionPipeline:
                             err,
                         )
                     except Exception as cb_e:
-                        print(f"[effects] on_chunk_done callback error: {cb_e}")
+                        logger.error(f"[effects] on_chunk_done callback error: {cb_e}")
 
-        print(f"[effects] DONE: total_pages={total_pages}, "
+        logger.warning(f"[effects] DONE: total_pages={total_pages}, "
               f"processed={processed}, skipped={skipped}, "
               f"total_effects={total_effects}, "
               f"brand={self._match_result.brand_key}")
@@ -172,7 +175,7 @@ class EffectExtractionPipeline:
         # 5) Filter, normalize, and map indices back to real chunk IDs
         filtered: list[dict] = []
         for m in modules:
-            print(f"[debug] after post_process: raw_name={m.get('raw_name')}, raw_type={m.get('raw_type')}")
+            logger.info(f"[debug] after post_process: raw_name={m.get('raw_name')}, raw_type={m.get('raw_type')}")
             if not isinstance(m, dict):
                 continue
 
@@ -202,7 +205,7 @@ class EffectExtractionPipeline:
                     source_chunk_ids.append(index_to_chunk_id[ri_int])
 
             if not source_chunk_ids:
-                print(f"[effects] dropped '{name}': no valid source_chunk_indices")
+                logger.info(f"[effects] dropped '{name}': no valid source_chunk_indices")
                 continue
 
             raw_type = (m.get("raw_type") or "UNKNOWN").strip() or "UNKNOWN"
@@ -254,6 +257,6 @@ class EffectExtractionPipeline:
             conn.commit()
 
         n_saved = len(id_map)
-        print(f"[effects] page={page} SAVED: "
+        logger.info(f"[effects] page={page} SAVED: "
               f"effects={n_saved}, refs={len(pairs)}")
         return n_saved

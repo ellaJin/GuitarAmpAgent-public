@@ -15,6 +15,7 @@ Usage:
         ...
 """
 from __future__ import annotations
+import logging
 
 from typing import List, Optional, Tuple
 
@@ -26,6 +27,8 @@ from app.service.effects.strategies import (
     BossGTStrategy,
     GenericFallbackStrategy,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class EffectExtractRouter:
@@ -65,7 +68,7 @@ class EffectExtractRouter:
         best_match: Optional[BrandMatchResult] = None
 
         # Log all candidates for debugging
-        print(f"[router] routing: brand_hint='{brand_hint}', "
+        logger.info(f"[router] routing: brand_hint='{brand_hint}', "
               f"device_name='{device_name}', "
               f"sample_text_len={len(sample_text)}")
 
@@ -73,10 +76,10 @@ class EffectExtractRouter:
             result = strategy.match(device_name, brand_hint=brand_hint, sample_text=sample_text)
 
             if result is None:
-                print(f"[router]   {strategy.brand_key():20s} -> no match")
+                logger.info(f"[router]   {strategy.brand_key():20s} -> no match")
                 continue
 
-            print(f"[router]   {strategy.brand_key():20s} -> "
+            logger.info(f"[router]   {strategy.brand_key():20s} -> "
                   f"conf={result.confidence:.2f}, family={result.device_family}")
 
             if best_match is None or result.confidence > best_match.confidence:
@@ -84,7 +87,7 @@ class EffectExtractRouter:
                 best_match = result
 
         if best_strategy and best_match:
-            print(f"[router] SELECTED: {best_match.brand_key} "
+            logger.info(f"[router] SELECTED: {best_match.brand_key} "
                   f"(conf={best_match.confidence:.2f}, family={best_match.device_family})")
             return best_strategy, best_match
 
@@ -95,7 +98,7 @@ class EffectExtractRouter:
             confidence=0.3,
             device_family=device_name or "Unknown",
         )
-        print(f"[router] NO MATCH - falling back to generic "
+        logger.info(f"[router] NO MATCH - falling back to generic "
               f"(device_name='{device_name}')")
         return self._fallback, fallback_result
 

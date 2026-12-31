@@ -248,8 +248,8 @@ async def _invoke_llm(prompt: str) -> Tuple[str, int]:
 async def handle_tone_recipe(req, ctx) -> Tuple[str, int, bool]:
     accumulator = {"source_count": 0}
     tools = ToolFactory.get_tools(ctx.user_id, ctx.active_device, accumulator) or []
-    print("[tone] tools_count =", len(tools))
-    print("[tone] tools_names =", [_tool_name(t) for t in tools])
+    logger.info("%s %s", "[tone] tools_count =", len(tools))
+    logger.info("%s %s", "[tone] tools_names =", [_tool_name(t) for t in tools])
 
     rag_tool = _find_tool(tools, RAG_TOOL_NAME)
     if rag_tool is None:
@@ -287,13 +287,13 @@ async def handle_tone_recipe(req, ctx) -> Tuple[str, int, bool]:
         n for n in _fetch_type_allow_list(device_model_id, GATE_TYPES)
         if any(kw in n.lower() for kw in GATE_NAME_KEYWORDS)
     ]
-    print("[tone] allow_delay =", delay_types)
-    print("[tone] allow_reverb =", reverb_types)
-    print("[tone] allow_gate =", gate_names)
+    logger.info("%s %s", "[tone] allow_delay =", delay_types)
+    logger.info("%s %s", "[tone] allow_reverb =", reverb_types)
+    logger.info("%s %s", "[tone] allow_gate =", gate_names)
 
     # 关键：RAG query 不带 song（只拿设备约束）
     rag_query = f"{device_name} {TONE_RECIPE_QUERY_HINT}"
-    print("[tone] rag_query =", rag_query)
+    logger.info("%s %s", "[tone] rag_query =", rag_query)
 
     try:
         rag_text = await _run_rag(rag_tool, rag_query)
@@ -301,7 +301,7 @@ async def handle_tone_recipe(req, ctx) -> Tuple[str, int, bool]:
         return f"TONE_RECIPE: 调用 search_guitar_manuals 失败：{type(e).__name__}: {e}", 0, False
 
     rag_snippet = _normalize_rag_snippet(rag_text)
-    print("[tone] rag_len =", len(rag_snippet))
+    logger.info("%s %s", "[tone] rag_len =", len(rag_snippet))
 
     if _is_rag_error_text(rag_snippet):
         return f"TONE_RECIPE: {rag_snippet}", 0, False

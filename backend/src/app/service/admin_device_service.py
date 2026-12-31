@@ -1,4 +1,5 @@
 # app/service/admin_device_service.py
+import logging
 import os
 import hashlib
 from fastapi import BackgroundTasks
@@ -8,6 +9,8 @@ from app.dao import device_dao
 from app.dao import job_dao
 from app.dao import admin_device_dao
 from app.service.kb_ingestion_service import process_document_embedding_worker
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_USER_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -77,7 +80,7 @@ def _resolve_source_type(device_info: dict) -> str:
     if raw in VALID_SOURCE_TYPES:
         return raw
     if raw:
-        print(f"⚠️ Unknown source_type '{raw}', falling back to 'mixed'")
+        logger.warning(f"⚠️ Unknown source_type '{raw}', falling back to 'mixed'")
     return "mixed"
 
 def get_system_devices():
