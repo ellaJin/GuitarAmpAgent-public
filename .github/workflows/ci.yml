@@ -1,0 +1,61 @@
+# .github/workflows/ci.yml
+# Runs on every push and pull request. No API keys or database needed:
+# - Backend: every Python file compiles, and the rule-based router stays above 70% accuracy
+# - Frontend: TypeScript type check + production build
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend - syntax + router eval
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check every Python file compiles
+        run: python -m compileall -q src/app
+
+      - name: Router eval (rules only, no LLM calls)
+        working-directory: backend/src
+        env:
+          USE_REAL_LLM: "0"
+          # Settings need a value to load; nothing is sent anywhere
+          JWT_SECRET: ci-only-not-a-secret
+        # eval_llm.py exits with an error if rule accuracy drops below 70%
+        run: python -u -m app.llm.eval.eval_llm
+
+  frontend:
+    name: Frontend - type check + build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check and build
+        run: npm run build
