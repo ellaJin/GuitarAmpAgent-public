@@ -11,6 +11,12 @@ Why this exists:
 Run inside the backend container:
   docker compose exec backend python -m app.scripts.reingest_chunks --dry-run
   docker compose exec backend python -m app.scripts.reingest_chunks
+
+--rebuild: rebuild EVERY document, even ones that already have chunks
+  (use this after changing how PDFs are split, e.g. section headings / icon fonts).
+  New chunks are embedded first; the old chunks are replaced in ONE transaction
+  only after that works, so a failure halfway never leaves a manual with no chunks.
+  docker compose exec backend python -u -m app.scripts.reingest_chunks --rebuild
 """
 import json
 import os
@@ -54,7 +60,7 @@ def chunk_count(conn, document_id) -> int:
         return cur.fetchone()[0]
 
 
-def main(dry_run: bool) -> None:
+def main(dry_run: bool, rebuild: bool = False) -> None:
     with get_db_con() as conn:
         jobs = latest_job_per_document(conn)
 
@@ -65,7 +71,7 @@ def main(dry_run: bool) -> None:
             existing = chunk_count(conn, document_id)
             ctx = job_dao.get_job_context(conn, str(job_id))
         name = ctx.get("file_name") if ctx else None
-        if existing > 0:
+        if existing > 0 and not rebuild:
             print(f"- skip {name}: already has {existing} chunks")
             continue
         if not ctx or not name:
@@ -109,6 +115,17 @@ def main(dry_run: bool) -> None:
             rows.append((ctx.get("user_id"), document_id, i, chunk.page_content, vector_str, json.dumps(meta)))
 
         with get_db_con() as conn:
+            if existing > 0:
+                # Replace the old chunks in the same transaction as the insert.
+                # effect_chunk_refs points at chunk ids (no foreign key), so clear those first.
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "DELETE FROM effect_chunk_refs WHERE chunk_id IN "
+                        "(SELECT id FROM chunks WHERE document_id = %s)",
+                        (document_id,),
+                    )
+                    cur.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
+                print(f"  replacing {existing} old chunks")
             device_dao.insert_document_chunks(conn, ctx.get("user_id"), document_id, rows)
             conn.commit()
         done += 1
@@ -118,4 +135,4 @@ def main(dry_run: bool) -> None:
 
 
 if __name__ == "__main__":
-    main(dry_run="--dry-run" in sys.argv)
+    main(dry_run="--dry-run" in sys.argv, rebuild="--rebuild" in sys.argv)
