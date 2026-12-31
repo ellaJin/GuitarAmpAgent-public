@@ -52,11 +52,11 @@ def pick_profile(ctx: Dict[str, Any]) -> ChunkProfile:
 
     # effects_settings: dedicated parameter docs should always use fine chunking
     # to keep individual effect definitions tight and retrievable
-    if source_type == "effects_settings":
+    if source_type == "effects_settings": # 參數表 → 細切
         return BOSS_FINE
 
     # user_manual: operation guides do not need fine granularity
-    if source_type == "user_manual":
+    if source_type == "user_manual": #  使用者手冊 → 中等切法
         return DEFAULT_MED
 
     # mixed (or unknown): fall back to brand-level defaults
@@ -66,4 +66,4 @@ def pick_profile(ctx: Dict[str, Any]) -> ChunkProfile:
     if "line 6" in brand or "line6" in brand or "helix" in brand:
         return HELIX_COARSE
 
-    return DEFAULT_MED
+    return DEFAULT_MED # 都不符合任何品牌 → 中等

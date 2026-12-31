@@ -49,7 +49,11 @@ export default function SongLibrary() {
 
   const handleSaveName = async () => {
     if (!selectedSong) return;
-    await updateSong(selectedSong.id, { name: nameInput.trim() || selectedSong.name });
+    const ok = await updateSong(selectedSong.id, { name: nameInput.trim() || selectedSong.name });
+    if (!ok) {
+      window.alert("Couldn't save the name. Please try again.");
+      return; // stay in edit mode so nothing is lost
+    }
     setEditingName(false);
   };
 
@@ -61,7 +65,11 @@ export default function SongLibrary() {
 
   const handleSaveNotes = async () => {
     if (!selectedSong) return;
-    await updateSong(selectedSong.id, { notes: notesInput });
+    const ok = await updateSong(selectedSong.id, { notes: notesInput });
+    if (!ok) {
+      window.alert("Couldn't save your notes. Please try again.");
+      return;
+    }
     setEditingNotes(false);
   };
 
@@ -74,16 +82,30 @@ export default function SongLibrary() {
   const handleEdit = () => {
     if (!selectedSong) return;
     setEditRawText(selectedSong.raw_text);
+    // Load this song's notes too. Before, the notes box could show the previous song's notes.
+    setNotesInput(selectedSong.notes ?? "");
     setEditMode(true);
+  };
+
+  // Cancel: leave edit mode without saving
+  const handleCancelEdit = () => {
+    setEditMode(false);
+    setEditingNotes(false);
   };
 
   // Save 按鈕：儲存編輯後的內容
   const handleSave = async () => {
     if (!selectedSong) return;
-    await updateSong(selectedSong.id, {
-      notes: editingNotes ? notesInput : selectedSong.notes ?? "",
+    // Always save the notes box in edit mode. Before, notes typed here were thrown away
+    // because this only saved them when editingNotes was true (it's false in edit mode).
+    const ok = await updateSong(selectedSong.id, {
+      notes: notesInput,
       raw_text: editRawText,
     });
+    if (!ok) {
+      window.alert("Couldn't save your changes. Please try again.");
+      return;
+    }
     setEditMode(false);
     setEditingNotes(false);
   };
@@ -197,9 +219,14 @@ export default function SongLibrary() {
                     Edit
                   </button>
                 ) : (
-                  <button className="songs-save-action-btn" onClick={handleSave} type="button">
-                    Save
-                  </button>
+                  <>
+                    <button className="songs-save-action-btn" onClick={handleSave} type="button">
+                      Save changes
+                    </button>
+                    <button className="songs-cancel-btn" onClick={handleCancelEdit} type="button">
+                      Cancel
+                    </button>
+                  </>
                 )}
                 <button className="songs-download-btn" onClick={handleDownload} type="button">
                   Download

@@ -46,6 +46,9 @@ class BaseProcessor:
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
             separators=self.separators,
+            # Each chunk gets metadata["start_index"] (where it starts in the text),
+            # so the PDF processor can find which section heading it belongs to.
+            add_start_index=True,
         )
 
     def process_to_chunks(self, file_path: str, profile: Optional[ChunkProfile] = None):

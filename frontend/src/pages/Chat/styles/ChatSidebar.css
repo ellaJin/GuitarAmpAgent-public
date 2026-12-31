@@ -215,3 +215,26 @@
   font-size: 11px;
   color: #9ca3af;
 }
+
+/* Loading / error / empty message in the conversation list */
+.sidebar-conv-status {
+  padding: 8px 12px;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.sidebar-conv-status.error {
+  color: #c0392b;
+  opacity: 1;
+}
+
+.sidebar-retry-btn {
+  margin-left: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

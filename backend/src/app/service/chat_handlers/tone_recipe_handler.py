@@ -1,4 +1,5 @@
 # app/service/chat_handlers/tone_recipe_handler.py
+import logging
 import re
 from typing import Any, Dict, Optional, List, Tuple
 
@@ -15,6 +16,8 @@ from app.llm.prompts.tone_recipe import (
     build_tone_recipe_prompt,
     build_json_retry_prompt,
 )
+
+logger = logging.getLogger(__name__)
 
 RAG_TOOL_NAME = "search_manual_chunks"
 RAG_SNIPPET_MAX_CHARS = 3500
@@ -226,13 +229,19 @@ def _strip_code_fences(text: str) -> str:
 
 
 async def _invoke_llm(prompt: str) -> Tuple[str, int]:
-    model = get_llm()
+    # task="tone": more max_tokens and thinking off, so the model has room to answer
+    model = get_llm("tone")
     out = await model.ainvoke(prompt) if hasattr(model, "ainvoke") else model.invoke(prompt)
-    raw = getattr(out, "content", None) or str(out)
     usage = getattr(out, "usage_metadata", None)
     if usage is None:
-        print("[tone] WARNING: usage_metadata missing on LLM response")
+        logger.warning("[tone] usage_metadata missing on LLM response")
     tokens = (usage.get("total_tokens") or 0) if usage else 0
+    raw = getattr(out, "content", None)
+    if not isinstance(raw, str) or not raw.strip():
+        # Empty answer. Before: str(out) turned the whole message object into text,
+        # and JSON parsing failed on it. Now we return "" so the retry below runs.
+        logger.warning("Tone recipe: the model returned an empty answer")
+        return "", tokens
     return _strip_code_fences(raw), tokens
 
 
@@ -329,7 +338,11 @@ async def handle_tone_recipe(req, ctx) -> Tuple[str, int, bool]:
         retry_prompt = build_json_retry_prompt(prompt, f"{type(e1).__name__}: {e1}")
         text2, tokens2 = await _invoke_llm(retry_prompt)
         tokens_used += tokens2
-        recipe = ToneRecipe.model_validate_json(text2)
+        try:
+            recipe = ToneRecipe.model_validate_json(text2)
+        except Exception:
+            logger.exception("Tone recipe: still not valid JSON after retry")
+            return "Sorry, I couldn't build a tone recipe this time. Please try again.", tokens_used, False
 
     # 3) Hard backstop: strip any AMP/CAB name not on this device's real
     #    module list, so a hallucinated model name never reaches the user.

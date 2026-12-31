@@ -79,8 +79,9 @@ class ToolCallArgsFixingRunnable(Runnable):
         return getattr(self.base, name)
 
 
-def build_deep_agent(tools: List[Any]):
-    base_model = get_llm()
+def build_deep_agent(tools: List[Any], task: str = "default"):
+    # task="qa" uses a lower temperature for manual questions (see config.py)
+    base_model = get_llm(task)
     model = ToolCallArgsFixingRunnable(base_model)
 
     prompt = ChatPromptTemplate.from_messages([

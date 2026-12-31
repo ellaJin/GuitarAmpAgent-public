@@ -12,6 +12,13 @@ class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6, max_length=128)
 
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=10, max_length=2000)
+    # Same rule as register
+    new_password: str = Field(min_length=6, max_length=128)
 class VerifyCodeIn(BaseModel):
     email: EmailStr
     code: str = Field(pattern=r"^\d{6}$")

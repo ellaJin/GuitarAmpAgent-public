@@ -1,3 +1,4 @@
+//frontend/src/pages/Login/useLogin.ts
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, API_BASE_URL } from "../../lib/api";
@@ -31,9 +32,24 @@ export const useLogin = () => {
     }
   };
 
+  // Continue as guest: the backend makes a temporary account with a demo device (24 hours)
+  const handleGuestLogin = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const { data } = await api.post("/auth/guest");
+      localStorage.setItem("access_token", data.access_token);
+      nav("/bootstrap");
+    } catch (err: any) {
+      setError(err?.response?.data?.detail ?? "Guest mode isn't available right now.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return {
     email, setEmail, password, setPassword,
     showPwd, togglePwd, error, loading,
-    handleLogin, handleGoogleLogin
+    handleLogin, handleGoogleLogin, handleGuestLogin
   };
 };

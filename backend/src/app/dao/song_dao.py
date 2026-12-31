@@ -86,7 +86,7 @@ def get_song(conn, user_id: str, song_id: str):
     }
 
 
-def update_song(conn, user_id: str, song_id: str, name: str = None, notes=None) -> bool:
+def update_song(conn, user_id: str, song_id: str, name: str = None, notes=None, raw_text=None) -> bool:
     fields = []
     values = []
     if name is not None:
@@ -95,6 +95,9 @@ def update_song(conn, user_id: str, song_id: str, name: str = None, notes=None) 
     if notes is not None:
         fields.append("notes = %s")
         values.append(notes)
+    if raw_text is not None:
+        fields.append("raw_text = %s")
+        values.append(raw_text)
     if not fields:
         return False
     fields.append("updated_at = NOW()")

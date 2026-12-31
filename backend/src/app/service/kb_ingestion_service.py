@@ -19,7 +19,7 @@ UPLOAD_DIR = "uploads"
 # Initialize embeddings once (module-level singleton) to avoid repeated loading.
 qwen_embeddings = EmbeddingsFactory.create(EmbeddingsConfig(provider="qwen"))
 
-
+#第 23～33 行 _build_device_name_from_ctx：把品牌、型號、版本組成設備名稱，例如 "Mooer GE150 Pro"
 def _build_device_name_from_ctx(ctx: Dict[str, Any]) -> str:
     """Build a human-readable device name from job context."""
     brand = (ctx.get("brand") or "").strip()
@@ -32,7 +32,7 @@ def _build_device_name_from_ctx(ctx: Dict[str, Any]) -> str:
 
     return name or "Device"
 
-
+#第 36～49 行 _resolve_file_path：找出上傳的 PDF 放在哪裡
 def _resolve_file_path(ctx: Dict[str, Any]) -> str:
     """
     Resolve the local file path for the source document.
@@ -47,7 +47,7 @@ def _resolve_file_path(ctx: Dict[str, Any]) -> str:
         raise ValueError("Job context missing 'file_name' or 'file_path'.")
 
     return os.path.join(UPLOAD_DIR, file_name)
-
+#第 51～53 行 _log_embed_fail：轉向量失敗時，印出錯誤訊息
 def _log_embed_fail(s: int, e: int, err: Exception):
     # s,e are text index range for this batch
     print(f"⚠️ embedding batch failed [{s}:{e}] err={err!r}")
@@ -62,12 +62,17 @@ def process_document_embedding_worker(job_id: str) -> None:
       - Triggers asynchronous effects enrichment
     """
     # 0) Load job context from DB (single source of truth)
-    # time.sleep(0.5)
+    # time.sleep(0.5)拿到「要處理哪份文件、什麼品牌、什麼類型」
     try:
         with get_db_con() as conn:
             ctx: Optional[Dict[str, Any]] = job_dao.get_job_context(conn, job_id)
     except Exception as e:
         print(f"❌ Failed to load job context for job {job_id}: {e}")
+       #try:：「先試試看」
+#with get_db_con() as conn:：打開資料庫連線，叫它 conn；用完會自動關閉
+#job_dao.get_job_context(conn, job_id)：用工作編號 job_id 去資料庫查這份工作的資訊，例如哪份文件、什麼品牌、什麼類型
+#查到的結果存進 ctx（context 的縮寫，意思是「背景資訊」）
+#Optional[Dict[str, Any]]：只是標註型別，告訴看代碼的人 ctx 會是一個字典，也可能是空的（None）。它不影響程式怎麼跑。
         try:
             with get_db_con() as conn:
                 job_dao.update_job(
@@ -76,6 +81,9 @@ def process_document_embedding_worker(job_id: str) -> None:
                     progress=100, error=str(e),
                 )
                 conn.commit()
+    #第 2 部分：拿不到怎麼辦（出錯了）
+    #except Exception as e:：如果上面出錯（例如資料庫連不上），就跳到這裡，錯誤訊息存在 e
+#print(f"❌ Failed to load job context for job {job_id}: {e}")：印出錯誤訊息。f"..." 裡面的 {job_id}、{e} 會被換成實際的值
         except Exception as _e:
             print(f"⚠️ Failed to update job status after context load error: {_e}")
         return
@@ -85,20 +93,24 @@ def process_document_embedding_worker(job_id: str) -> None:
         return
 
     # --- FIX: Extract variables BEFORE the try block so they are available in except ---
+    #97～99	狀態改成 CHUNKING，進度 10% 在108行
     document_id = ctx.get("document_id")
     user_id = ctx.get("user_id")
-    file_path = _resolve_file_path(ctx)
+    file_path = None  # resolved inside the try block, so a bad path marks the job FAILED
     device_name = ctx.get("device_name") or _build_device_name_from_ctx(ctx)
-    profile = pick_profile(ctx)
+    profile = pick_profile(ctx) #依照文件類型決定剪多大，就是對照表第 3 節
+    
     # ----------------------------------------------------------------------------------
 
     try:
-        # 1) Mark start: CHUNKING
+        file_path = _resolve_file_path(ctx)
+
+        # 1) Mark start: CHUNKING,狀態改成 CHUNKING, 從資料庫讀取這份工作的資訊,進度條顯示「正在切」
         with get_db_con() as conn:
             job_dao.update_job(conn, job_id, status="RUNNING", stage="CHUNKING", progress=10)
             conn.commit()
 
-        # 2) Chunk the document using the resolved profile
+        # 2) Chunk the document using the resolved profile. 切 chunk,把 PDF 剪成小紙條
         processor = DocProcessorFactory.get_processor(file_path, profile=profile)
         chunks = processor.process_to_chunks(file_path, profile=profile)
 
@@ -112,17 +124,19 @@ def process_document_embedding_worker(job_id: str) -> None:
                 conn.commit()
             return
 
-        # 3) Mark: EMBEDDING
+        # 3) Mark: EMBEDDING.狀態改成 EMBEDDING, 進度條顯示「正在轉向量」
+        #狀態改成 EMBEDDING，進度 30%
         with get_db_con() as conn:
             job_dao.update_job(conn, job_id, status="RUNNING", stage="EMBEDDING", progress=30)
             conn.commit()
 
-        # 4) Embed chunk texts
+        # 4) Embed chunk texts,轉成向量,用 Qwen 模型算座標，每次 32 段，失敗最多重試 5 次
         texts = [c.page_content for c in chunks]
         # vectors = qwen_embeddings.embed_documents(texts)
         vectors = embed_documents_resilient(
             qwen_embeddings,
             texts,
+        #轉向量：每次送 32 段，失敗最多重試 5 次，等待時間從 1 秒逐漸拉長到最多 20 秒
             batch_size=32,
             max_retries=5,  # 你想更稳就 7
             base_delay_s=1.0,
@@ -131,7 +145,7 @@ def process_document_embedding_worker(job_id: str) -> None:
             on_batch_error=_log_embed_fail,
         )
 
-        # 5) Prepare batch insert payload
+        # 5) Prepare batch insert payload. 準備資料,每張紙條貼上標籤（品牌、型號、頁碼、用哪種切法）
         chunks_data = []
         for i, (chunk, vector) in enumerate(zip(chunks, vectors)):
             # Convert vector list to string representation for SQL
@@ -160,12 +174,12 @@ def process_document_embedding_worker(job_id: str) -> None:
                 )
             )
 
-        # 6) Insert chunks into DB
+        # 6) Insert chunks into DB. 存進資料庫,紙條＋座標＋標籤存進 chunks 表
         with get_db_con() as conn:
             device_dao.insert_document_chunks(conn, user_id, document_id, chunks_data)
             conn.commit()
 
-        # 7) Mark READY: Core ingestion finished
+        # 7) Mark READY: Core ingestion finished.狀態改成 READY,處理完成，可以開始搜尋
         with get_db_con() as conn:
             job_dao.update_job(conn, job_id, status="READY", stage="READY", progress=100)
             conn.commit()
@@ -173,6 +187,7 @@ def process_document_embedding_worker(job_id: str) -> None:
         print(f"✅ READY document {document_id} (job {job_id})")
 
         # 8) Effects enrichment: Optional step based on source_type
+        #擷取效果器參數,只有參數類文件才跑，抓出結構化的效果器資料
         print("ctx=",ctx)
         # use_effect = should_run_effect_pipeline(ctx)
         if not should_run_effect_pipeline(ctx):
@@ -226,6 +241,7 @@ def process_document_embedding_worker(job_id: str) -> None:
 
         print(f"[debug] === REACHED STEP 9 checkpoint === job={job_id}")
         # 9) MIDI enrichment: requires BOTH supports_midi=True AND source_type="mixed"
+        #擷取 MIDI 資料,只有支援 MIDI 的設備才跑
         try:
             with get_db_con() as conn:
                 _supports_midi = device_dao.get_document_device_supports_midi(conn, document_id)

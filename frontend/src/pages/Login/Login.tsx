@@ -1,5 +1,6 @@
 //frontend/src/pages/Login/Login.tsx
 import React, { useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import "./Login.css";
 import { useLogin } from "./useLogin";
 import { EyeIcon, EyeOffIcon } from "../../components/Icons";
@@ -17,6 +18,7 @@ export default function Login() {
     loading,
     handleLogin,
     handleGoogleLogin,
+    handleGuestLogin,
   } = useLogin();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -111,6 +113,22 @@ export default function Login() {
                 />
                 <span>{loading ? "Connecting..." : "Continue with Google"}</span>
               </button>
+
+              {/* Try the app without an account (demo device, chats not saved) */}
+              <button
+                type="button"
+                className="social-btn guest-btn"
+                onClick={handleGuestLogin}
+                disabled={loading}
+              >
+                {/* Same 20px icon size as the Google icon, so the text lines up */}
+                <svg className="social-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+                </svg>
+                <span>Continue as guest</span>
+              </button>
             </div>
 
             <div className="divider">
@@ -164,9 +182,9 @@ export default function Login() {
                 </div>
 
                 <div className="forgot-password-container">
-                  <a href="/forgot-password" className="forgot-link">
+                  <Link to="/forgot-password" className="forgot-link">
                     Forgot password?
-                  </a>
+                  </Link>
                 </div>
               </div>
 
@@ -191,9 +209,9 @@ export default function Login() {
 
             <p className="signup-text">
               Don't have an account?{" "}
-              <a href="/register" className="signup-link">
+              <Link to="/register" className="signup-link">
                 Sign up
-              </a>
+              </Link>
             </p>
           </div>
         </div>

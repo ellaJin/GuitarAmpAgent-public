@@ -154,3 +154,32 @@
 .message-bubble.markdown-body tr:nth-child(even) {
   background: rgba(0,0,0,0.02);
 }
+/* Markdown inside AI bubbles: remove extra space at the top and bottom */
+.message-bubble.ai > :first-child { margin-top: 0; }
+.message-bubble.ai > :last-child { margin-bottom: 0; }
+.message-bubble.ai ul, .message-bubble.ai ol { padding-left: 1.2em; }
+
+/* Progress text while waiting, e.g. "Searching the manual..." */
+.message-bubble.ai.typing .typing-status {
+  margin-right: 6px;
+  font-size: 14px;
+  opacity: 0.75;
+  font-style: italic;
+}
+
+/* Guest mode note above the input box */
+.guest-banner {
+  margin: 0 auto 8px;
+  max-width: 800px;
+  padding: 6px 12px;
+  font-size: 13px;
+  text-align: center;
+  border-radius: 8px;
+  background: #fff4d6;
+  color: #7a5a00;
+}
+
+.guest-banner a {
+  color: inherit;
+  font-weight: 600;
+}

@@ -87,6 +87,7 @@ export default function MessageActions({ content, messageId, userMessage = "", i
       setShowSaveForm(false);
     } catch (err) {
       console.error("[MessageActions] save to library failed:", err);
+      window.alert("Couldn't save to your library. Please try again.");
     } finally {
       setSavingToLib(false);
     }

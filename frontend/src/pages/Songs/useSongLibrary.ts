@@ -102,7 +102,8 @@ export function useSongLibrary() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${song.name.replace(/[^a-z0-9]/gi, "_")}.txt`;
+    // Only replace characters that file names can't use, so Chinese names stay readable
+    a.download = `${song.name.replace(/[\\/:*?"<>|]/g, "_").trim() || "song"}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   }, []);

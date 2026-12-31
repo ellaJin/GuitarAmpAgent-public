@@ -392,3 +392,8 @@
     font-size: 32px;
   }
 }
+
+/* "Continue as guest" sits under the Google button */
+.social-btn.guest-btn {
+  margin-top: 10px;
+}
