@@ -36,7 +36,7 @@ export default function Chat() {
   const [showScrollBtn, setShowScrollBtn] = useState(false); // 回到底部按鈕
 
   const {
-    messages, input, setInput, handleSend, loading, waiting, statusText, scrollRef, displayName,
+    messages, input, setInput, handleSend, loading, waiting, statusText, isGuest, guestLeft, scrollRef, displayName,
     conversationId, startNewConversation, loadConversation,
   } = useChatLogic();
 
@@ -218,6 +218,14 @@ export default function Chat() {
 
         {/* 底部輸入區 */}
         <footer className="chat-input-area">
+          {/* Guest mode: chats aren't saved, and messages are limited */}
+          {isGuest && (
+            <div className="guest-banner">
+              Guest mode (demo device) · chats aren't saved
+              {guestLeft !== null && <> · {guestLeft} messages left</>} ·{" "}
+              <a href="/register">Sign up</a>
+            </div>
+          )}
           <div className="input-wrapper">
             <input
               className="chat-input"

@@ -11,6 +11,7 @@ from app.core.auth import get_current_user_id
 from app.service.auth_service import get_current_user_info
 from app.service import chat_service
 from app.service import conversation_service
+from app.service import guest_service
 from app.adapters.chat_adapter import to_chat_query_request, to_chat_query_context
 from app.service.chat_router import route_query, ROUTE_TONE_RECIPE
 from app.llm.guitar_fx_agent.config import get_llm_config
@@ -46,15 +47,30 @@ def _prepare_chat(request: ChatRequest, user_id: str):
 
     logger.info("user_id=%s kb_source_id=%s", user_id, (active_device or {}).get("kb_source_id"))
 
+    # Guests: limited number of messages, and chats are not saved
+    guest_left = None
+    if guest_service.is_guest(user_info):
+        guest_left = guest_service.use_guest_message(user_id)
+        if guest_left < 0:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"Guest limit reached ({guest_service.MAX_GUEST_MESSAGES} messages). "
+                    "Please sign up to keep chatting."
+                ),
+            )
+
     # 2) Persist user message and resolve conversation_id (before LLM call)
+    #    Skipped for guests (conv_id stays None, so the AI answer isn't saved either)
     device_model_id = (active_device or {}).get("device_model_id")
-    conv_id = request.conversation_id
-    try:
-        conv_id, _ = conversation_service.start_or_continue(
-            user_id, request.conversation_id, request.message, device_model_id
-        )
-    except Exception:
-        logger.exception("Could not save the user message")
+    conv_id = None if guest_left is not None else request.conversation_id
+    if guest_left is None:
+        try:
+            conv_id, _ = conversation_service.start_or_continue(
+                user_id, request.conversation_id, request.message, device_model_id
+            )
+        except Exception:
+            logger.exception("Could not save the user message")
 
     # 3) Adapter: API -> internal standard req/ctx
     req = to_chat_query_request(request.message, request.history)
@@ -66,7 +82,7 @@ def _prepare_chat(request: ChatRequest, user_id: str):
 
     # 4) Decide the question type ONCE (rules first, LLM fallback if rules can't tell)
     route = route_query(request.message, llm_cfg=get_llm_config())
-    return active_device, conv_id, req, ctx, route
+    return active_device, conv_id, req, ctx, route, guest_left
 
 
 def _save_ai_answer(conv_id: Optional[str], answer: str):
@@ -88,7 +104,7 @@ async def chat_query(
     user_id: str = Depends(get_current_user_id),
 ):
     """Old way: wait for the full answer, then return it at once."""
-    active_device, conv_id, req, ctx, route = _prepare_chat(request, user_id)
+    active_device, conv_id, req, ctx, route, guest_left = _prepare_chat(request, user_id)
 
     try:
         answer = await chat_service.get_chat_response(req, ctx, route=route)
@@ -105,6 +121,7 @@ async def chat_query(
         "conversation_id": conv_id,
         "ai_message_id": ai_msg_id,
         "is_tone_recipe": route == ROUTE_TONE_RECIPE,
+        "guest_messages_left": guest_left,  # None for normal users
     }
 
 
@@ -120,13 +137,14 @@ async def chat_stream(
 ):
     """New way: send the answer piece by piece while the AI writes it (like ChatGPT).
     Events: start -> status / token, token, ... -> done   (or error)"""
-    _device, conv_id, req, ctx, route = _prepare_chat(request, user_id)
+    _device, conv_id, req, ctx, route, guest_left = _prepare_chat(request, user_id)
 
     async def events():
         yield _event({
             "type": "start",
             "conversation_id": conv_id,
             "is_tone_recipe": route == ROUTE_TONE_RECIPE,
+            "guest_messages_left": guest_left,  # None for normal users
         })
 
         parts = []

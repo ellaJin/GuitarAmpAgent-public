@@ -27,6 +27,8 @@ export const useChatLogic = () => {
   const [loading, setLoading] = useState(false); // 是否正在等 AI 回答（整個回答期間）
   const [waiting, setWaiting] = useState(false); // 還沒收到第一個字（顯示「...」）
   const [statusText, setStatusText] = useState(""); // AI 目前在做什麼，例如 "Searching the manual..."
+  const [isGuest, setIsGuest] = useState(false); // 訪客模式：對話不存、訊息有上限
+  const [guestLeft, setGuestLeft] = useState<number | null>(null); // 訪客還能送幾則
   const [displayName, setDisplayName] = useState("Guitarist"); // 使用者名字，預設 "Guitarist"
   const [conversationId, setConversationId] = useState<string | null>(null); // 目前對話的編號，新對話是 null
 
@@ -45,6 +47,10 @@ export const useChatLogic = () => {
     const fetchUser = async () => {
       try {
         const { data } = await api.get("/auth/me");
+        if (data?.is_guest) {
+          setIsGuest(true);
+          setGuestLeft(data.guest_messages_left ?? null);
+        }
         if (data?.display_name) {
           setDisplayName(data.display_name);
           return;
@@ -133,6 +139,16 @@ export const useChatLogic = () => {
         window.location.href = "/login";
         return;
       }
+      if (res.status === 429) {
+        // 訪客訊息用完了：顯示後端的說明（請註冊）
+        const body = await res.json().catch(() => null);
+        setGuestLeft(0);
+        setAiMessage({
+          role: "ai",
+          content: body?.detail ?? "You've reached the guest limit. Please sign up to keep chatting.",
+        });
+        return;
+      }
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
       const reader = res.body.getReader();
@@ -153,6 +169,7 @@ export const useChatLogic = () => {
 
           if (event.type === "start") {
             isToneRecipe = !!event.is_tone_recipe;
+            if (typeof event.guest_messages_left === "number") setGuestLeft(event.guest_messages_left);
             if (event.conversation_id) setConversationId(event.conversation_id);
           } else if (event.type === "status") {
             // 後端送來的真實進度，例如 "Searching the manual..."
@@ -226,6 +243,8 @@ export const useChatLogic = () => {
     loading,
     waiting,
     statusText,
+    isGuest,
+    guestLeft,
     scrollRef,
     displayName,
     conversationId,
