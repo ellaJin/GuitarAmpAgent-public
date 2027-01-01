@@ -36,7 +36,7 @@ export default function Chat() {
   const [showScrollBtn, setShowScrollBtn] = useState(false); // 回到底部按鈕
 
   const {
-    messages, input, setInput, handleSend, loading, waiting, statusText, isGuest, guestLeft, scrollRef, displayName,
+    messages, input, setInput, handleSend, stopAnswer, loading, waiting, statusText, isGuest, guestLeft, scrollRef, displayName,
     conversationId, startNewConversation, loadConversation,
   } = useChatLogic();
 
@@ -237,9 +237,16 @@ export default function Chat() {
               }}
               placeholder="Ask me anything about your gear..."
             />
-            <button className="send-btn" onClick={handleSend} disabled={loading || !input.trim()}>
-              {loading ? "..." : "Send"}
-            </button>
+            {/* While the AI is answering, Send turns into Stop */}
+            {loading ? (
+              <button className="send-btn" onClick={stopAnswer} type="button">
+                Stop
+              </button>
+            ) : (
+              <button className="send-btn" onClick={handleSend} disabled={!input.trim()}>
+                Send
+              </button>
+            )}
           </div>
         </footer>
       </section>

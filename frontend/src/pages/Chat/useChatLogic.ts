@@ -29,6 +29,8 @@ export const useChatLogic = () => {
   const [statusText, setStatusText] = useState(""); // AI 目前在做什麼，例如 "Searching the manual..."
   const [isGuest, setIsGuest] = useState(false); // 訪客模式：對話不存、訊息有上限
   const [guestLeft, setGuestLeft] = useState<number | null>(null); // 訪客還能送幾則
+  // Stop button: lets the user cancel the answer that is being written
+  const abortRef = useRef<AbortController | null>(null);
   const [displayName, setDisplayName] = useState("Guitarist"); // 使用者名字，預設 "Guitarist"
   const [conversationId, setConversationId] = useState<string | null>(null); // 目前對話的編號，新對話是 null
 
@@ -116,6 +118,9 @@ export const useChatLogic = () => {
     let isToneRecipe = false;
     let aiMessageId: string | undefined;
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
       const token = localStorage.getItem("access_token");
       const res = await fetch(`${API_BASE_URL}/chat/stream`, {
@@ -132,6 +137,9 @@ export const useChatLogic = () => {
           })),
           conversation_id: conversationId,
         }),
+        // Stop button: abort() cuts this request. The backend notices the
+        // closed connection and stops the AI too, so no more tokens are used.
+        signal: controller.signal,
       });
       // fetch doesn't go through the axios 401 check in lib/api.ts, so check here too
       if (res.status === 401) {
@@ -199,16 +207,29 @@ export const useChatLogic = () => {
         isToneRecipe,
       });
     } catch (error) {
+      if ((error as any)?.name === "AbortError") {
+        // User pressed Stop: keep what was written so far, and put the
+        // question back in the input box so it's easy to fix and send again.
+        setAiMessage({ role: "ai", content: answer ? `${answer}\n\n(Stopped)` : "(Stopped)" });
+        setInput(userMsg.content);
+        return;
+      }
       console.error("Chat error:", error);
       setAiMessage({
         role: "ai",
         content: "Sorry, something went wrong. Please try again in a moment.",
       });
     } finally {
+      abortRef.current = null;
       setWaiting(false);
       setStatusText("");
       setLoading(false);
     }
+  };
+
+  // ===== stopAnswer: the Stop button =====
+  const stopAnswer = () => {
+    abortRef.current?.abort();
   };
 
   // ===== startNewConversation：開一段新對話 =====
@@ -244,6 +265,7 @@ export const useChatLogic = () => {
     input,
     setInput,
     handleSend,
+    stopAnswer,
     loading,
     waiting,
     statusText,
