@@ -135,6 +135,18 @@ def process_document_embedding_worker(job_id: str) -> None:
 
         # 4) Embed chunk texts,轉成向量,用 Qwen 模型算座標，每次 32 段，失敗最多重試 5 次
         texts = [c.page_content for c in chunks]
+
+        # Progress bar: embedding is the slow step, so move 30% -> 90% after each batch.
+        # (Before: it stayed at 30% and then jumped to 100%.)
+        def _on_batch_done(done: int, total: int) -> None:
+            pct = 30 + int(60 * done / max(total, 1))
+            try:
+                with get_db_con() as conn:
+                    job_dao.update_job(conn, job_id, status="RUNNING", stage="EMBEDDING", progress=pct)
+                    conn.commit()
+            except Exception as e:
+                # A failed progress update should not stop the upload.
+                logger.warning("progress update failed: %s", e)
         # vectors = qwen_embeddings.embed_documents(texts)
         vectors = embed_documents_resilient(
             qwen_embeddings,
@@ -146,6 +158,7 @@ def process_document_embedding_worker(job_id: str) -> None:
             max_delay_s=20.0,
             jitter_s=0.5,
             on_batch_error=_log_embed_fail,
+            on_batch_done=_on_batch_done,
         )
 
         # 5) Prepare batch insert payload. 準備資料,每張紙條貼上標籤（品牌、型號、頁碼、用哪種切法）
@@ -178,6 +191,9 @@ def process_document_embedding_worker(job_id: str) -> None:
             )
 
         # 6) Insert chunks into DB. 存進資料庫,紙條＋座標＋標籤存進 chunks 表
+        with get_db_con() as conn:
+            job_dao.update_job(conn, job_id, status="RUNNING", stage="EMBEDDING", progress=95)
+            conn.commit()
         with get_db_con() as conn:
             device_dao.insert_document_chunks(conn, user_id, document_id, chunks_data)
             conn.commit()
