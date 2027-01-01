@@ -98,6 +98,16 @@ def _build_agent_messages(
         f"- Active Device: {ctx.active_device}\n\n"
         f"Prioritize using tools for device: {ctx.active_device}."
     )
+    if ctx.is_guest:
+        # Without this, "can I save this?" was answered as "how to save a preset
+        # on the device", because the AI didn't know the user was a guest.
+        context_system += (
+            "\n\nThe user is in guest mode: this chat is NOT saved, and there is a message limit. "
+            "If the user asks about saving or keeping this chat or your answers, "
+            "say that guest chats are not saved and they can sign up to keep their chats. "
+            "If it is unclear whether they mean saving the chat or saving a preset on the device, "
+            "answer both in one or two short sentences each."
+        )
 
     messages = _history_to_messages(req)
     system_messages = [("system", context_system)]

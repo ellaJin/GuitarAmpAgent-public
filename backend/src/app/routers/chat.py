@@ -84,6 +84,7 @@ def _prepare_chat(request: ChatRequest, user_id: str):
         user_id=user_id,
         user_name=user_info.get("display_name") or user_info.get("email") or "User",
         active_device=active_device,
+        is_guest=guest_left is not None,
     )
 
     # 4) Decide the question type ONCE (rules first, LLM fallback if rules can't tell)

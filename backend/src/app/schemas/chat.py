@@ -18,6 +18,7 @@ class ChatQueryContext(BaseModel):
     user_id: str
     user_name: str
     active_device: Optional[ActiveDeviceContext]
+    is_guest: bool = False  # guest chats are not saved
 
 
 class ChatQueryResponse(BaseModel):
