@@ -182,6 +182,7 @@ export default function Chat() {
                       messageId={String(id)}
                       userMessage={prevUserContent}
                       isToneRecipe={(msg as any).isToneRecipe ?? false}
+                      isGuest={isGuest}
                     />
                   </div>
                 )}
