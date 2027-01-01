@@ -48,6 +48,18 @@ def bind_user_device_inactive(user_id: str, device_model_id: str) -> dict:
             raise
 
 
+def remove_user_device(user_id: str, user_device_id: str) -> list[dict]:
+    """Remove a (non-active) device from the user's list; returns updated device list."""
+    with get_db_con() as conn:
+        try:
+            device_dao.delete_user_device(conn, user_id, user_device_id)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return get_user_devices(user_id)
+
+
 def activate_user_device(user_id: str, user_device_id: str) -> list[dict]:
     """Swap active device; returns updated device list."""
     with get_db_con() as conn:

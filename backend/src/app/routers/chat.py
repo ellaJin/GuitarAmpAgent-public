@@ -44,7 +44,7 @@ def _prepare_chat(request: ChatRequest, user_id: str):
 
     active_device = user_info.get("active_device")
     if not active_device:
-        raise HTTPException(status_code=403, detail="Please activate a device first.")
+        raise HTTPException(status_code=403, detail="Before you start to talk to AI, please add your device.")
 
     logger.info("user_id=%s kb_source_id=%s", user_id, (active_device or {}).get("kb_source_id"))
 

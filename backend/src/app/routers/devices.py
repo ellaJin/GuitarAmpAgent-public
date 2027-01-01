@@ -51,6 +51,21 @@ def bind_device_inactive(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.delete("/my/{user_device_id}")
+def remove_my_device(
+    user_device_id: str,
+    current_user: dict = Depends(get_current_user_id),
+):
+    """Remove a device from the user's list. If it was active, another one (if any) becomes active."""
+    user_id = current_user["id"] if isinstance(current_user, dict) else current_user
+    try:
+        return device_service.remove_user_device(user_id, user_device_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.put("/my/{user_device_id}/activate")
 def activate_my_device(
     user_device_id: str,
