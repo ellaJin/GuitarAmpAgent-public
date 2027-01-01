@@ -40,12 +40,14 @@ def embed_documents_resilient(
     max_delay_s: float = 20.0,
     jitter_s: float = 0.3,
     on_batch_error: Callable[[int, int, Exception], None] | None = None,
+    on_batch_done: Callable[[int, int], None] | None = None,
 ) -> List[List[float]]:
     """
     Robust wrapper:
       - splits into batches
       - retries transient failures with exponential backoff + jitter
       - raises non-transient errors immediately
+      - calls on_batch_done(done, total) after each batch (used for the progress bar)
 
     Returns: vectors aligned with `texts`.
     """
@@ -67,6 +69,8 @@ def embed_documents_resilient(
                         f"expected len={len(batch)}"
                     )
                 vectors.extend(batch_vecs)
+                if on_batch_done:
+                    on_batch_done(end, len(texts))
                 break
 
             except Exception as e:

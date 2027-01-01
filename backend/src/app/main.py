@@ -79,7 +79,13 @@ async def log_requests(request: Request, call_next):
 # 確保 uploads 資料夾存在，避免新環境啟動時 StaticFiles 報錯
 UPLOAD_DIR = os.getenv("UPLOAD_DIR", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
-app.mount("/static", StaticFiles(directory=UPLOAD_DIR), name="static")
+# Only device images are public (the frontend shows them with <img>).
+# Before: the whole uploads folder was public, so anyone who knew a file name
+# could download a PDF another user uploaded. PDFs are read from disk by the
+# backend and never need a public URL.
+DEVICE_IMAGE_DIR = os.path.join(UPLOAD_DIR, "device_images")
+os.makedirs(DEVICE_IMAGE_DIR, exist_ok=True)
+app.mount("/static/device_images", StaticFiles(directory=DEVICE_IMAGE_DIR), name="device_images")
 
 # 註冊各個 Router
 app.include_router(auth_router)

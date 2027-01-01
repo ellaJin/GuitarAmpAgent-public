@@ -17,10 +17,8 @@ class ChunkProfile:
     min_tokens: int = 200 #最小多少
     max_tokens: int = 1400#最大多少
 
-    # Heuristic flags (optional, for future splitters)
-    header_aware: bool = True          # try to split on headings first
-    protect_lists: bool = True         # avoid splitting inside bullet/numbered lists
-    protect_param_blocks: bool = True  # avoid splitting inside "PARAM: value/desc" blocks
+    # Used by pdf_processor: put section headings into chunks
+    header_aware: bool = True
 
 
 # ---- Default profiles (tune later based on retrieval quality) ----

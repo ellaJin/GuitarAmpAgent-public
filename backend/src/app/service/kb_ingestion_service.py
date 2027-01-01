@@ -1,4 +1,5 @@
 # app/service/kb_ingestion_service.py
+import logging
 import os
 import json
 from typing import Any, Dict, Optional
@@ -13,6 +14,8 @@ from app.service.effects.pipeline import EffectExtractionPipeline
 from app.service.doc_processing.strategy_router import pick_profile, should_run_effect_pipeline
 
 from app.service.embeddings_retry import embed_documents_resilient
+
+logger = logging.getLogger(__name__)
 
 UPLOAD_DIR = "uploads"
 
@@ -50,7 +53,7 @@ def _resolve_file_path(ctx: Dict[str, Any]) -> str:
 #第 51～53 行 _log_embed_fail：轉向量失敗時，印出錯誤訊息
 def _log_embed_fail(s: int, e: int, err: Exception):
     # s,e are text index range for this batch
-    print(f"⚠️ embedding batch failed [{s}:{e}] err={err!r}")
+    logger.warning(f"⚠️ embedding batch failed [{s}:{e}] err={err!r}")
 
 
 def process_document_embedding_worker(job_id: str) -> None:
@@ -67,7 +70,7 @@ def process_document_embedding_worker(job_id: str) -> None:
         with get_db_con() as conn:
             ctx: Optional[Dict[str, Any]] = job_dao.get_job_context(conn, job_id)
     except Exception as e:
-        print(f"❌ Failed to load job context for job {job_id}: {e}")
+        logger.error(f"❌ Failed to load job context for job {job_id}: {e}")
        #try:：「先試試看」
 #with get_db_con() as conn:：打開資料庫連線，叫它 conn；用完會自動關閉
 #job_dao.get_job_context(conn, job_id)：用工作編號 job_id 去資料庫查這份工作的資訊，例如哪份文件、什麼品牌、什麼類型
@@ -85,11 +88,11 @@ def process_document_embedding_worker(job_id: str) -> None:
     #except Exception as e:：如果上面出錯（例如資料庫連不上），就跳到這裡，錯誤訊息存在 e
 #print(f"❌ Failed to load job context for job {job_id}: {e}")：印出錯誤訊息。f"..." 裡面的 {job_id}、{e} 會被換成實際的值
         except Exception as _e:
-            print(f"⚠️ Failed to update job status after context load error: {_e}")
+            logger.error(f"⚠️ Failed to update job status after context load error: {_e}")
         return
 
     if not ctx:
-        print(f"❌ Job context not found for job {job_id}")
+        logger.error(f"❌ Job context not found for job {job_id}")
         return
 
     # --- FIX: Extract variables BEFORE the try block so they are available in except ---
@@ -132,6 +135,18 @@ def process_document_embedding_worker(job_id: str) -> None:
 
         # 4) Embed chunk texts,轉成向量,用 Qwen 模型算座標，每次 32 段，失敗最多重試 5 次
         texts = [c.page_content for c in chunks]
+
+        # Progress bar: embedding is the slow step, so move 30% -> 90% after each batch.
+        # (Before: it stayed at 30% and then jumped to 100%.)
+        def _on_batch_done(done: int, total: int) -> None:
+            pct = 30 + int(60 * done / max(total, 1))
+            try:
+                with get_db_con() as conn:
+                    job_dao.update_job(conn, job_id, status="RUNNING", stage="EMBEDDING", progress=pct)
+                    conn.commit()
+            except Exception as e:
+                # A failed progress update should not stop the upload.
+                logger.warning("progress update failed: %s", e)
         # vectors = qwen_embeddings.embed_documents(texts)
         vectors = embed_documents_resilient(
             qwen_embeddings,
@@ -143,6 +158,7 @@ def process_document_embedding_worker(job_id: str) -> None:
             max_delay_s=20.0,
             jitter_s=0.5,
             on_batch_error=_log_embed_fail,
+            on_batch_done=_on_batch_done,
         )
 
         # 5) Prepare batch insert payload. 準備資料,每張紙條貼上標籤（品牌、型號、頁碼、用哪種切法）
@@ -176,6 +192,9 @@ def process_document_embedding_worker(job_id: str) -> None:
 
         # 6) Insert chunks into DB. 存進資料庫,紙條＋座標＋標籤存進 chunks 表
         with get_db_con() as conn:
+            job_dao.update_job(conn, job_id, status="RUNNING", stage="EMBEDDING", progress=95)
+            conn.commit()
+        with get_db_con() as conn:
             device_dao.insert_document_chunks(conn, user_id, document_id, chunks_data)
             conn.commit()
 
@@ -184,11 +203,11 @@ def process_document_embedding_worker(job_id: str) -> None:
             job_dao.update_job(conn, job_id, status="READY", stage="READY", progress=100)
             conn.commit()
 
-        print(f"✅ READY document {document_id} (job {job_id})")
+        logger.info(f"✅ READY document {document_id} (job {job_id})")
 
         # 8) Effects enrichment: Optional step based on source_type
         #擷取效果器參數,只有參數類文件才跑，抓出結構化的效果器資料
-        print("ctx=",ctx)
+        logger.info("%s %s", "ctx=", ctx)
         # use_effect = should_run_effect_pipeline(ctx)
         if not should_run_effect_pipeline(ctx):
             with get_db_con() as conn:
@@ -196,7 +215,7 @@ def process_document_embedding_worker(job_id: str) -> None:
                     conn, job_id, enrichment_status="SKIPPED", total=0, done=0
                 )
                 conn.commit()
-            print(f"⏭️ Effect pipeline skipped for job {job_id}")
+            logger.warning(f"⏭️ Effect pipeline skipped for job {job_id}")
         else:
             try:
                 pipeline = EffectExtractionPipeline(extractor_kwargs={"device_name": device_name})
@@ -219,9 +238,9 @@ def process_document_embedding_worker(job_id: str) -> None:
                         conn.commit()
 
                 total_effects, processed_pages = pipeline.run(document_id, on_chunk_done=on_chunk_done)
-                print(f"--- PIPELINE FINISHED ---")
-                print(f"Document ID: {document_id}")
-                print(f"Total Effects Saved: {total_effects}, Pages Processed: {processed_pages}")
+                logger.info(f"--- PIPELINE FINISHED ---")
+                logger.info(f"Document ID: {document_id}")
+                logger.info(f"Total Effects Saved: {total_effects}, Pages Processed: {processed_pages}")
 
                 with get_db_con() as conn:
                     status = "DONE" if total_effects > 0 else "SKIPPED"
@@ -230,7 +249,7 @@ def process_document_embedding_worker(job_id: str) -> None:
                     conn.commit()
 
             except Exception as e:
-                print(f"⚠️ Effect pipeline failed for doc {document_id}: {e}")
+                logger.warning(f"⚠️ Effect pipeline failed for doc {document_id}: {e}")
                 # Fallback: Update enrichment status to FAILED without crashing the main job
                 try:
                     with get_db_con() as conn:
@@ -239,14 +258,14 @@ def process_document_embedding_worker(job_id: str) -> None:
                 except Exception:
                     pass
 
-        print(f"[debug] === REACHED STEP 9 checkpoint === job={job_id}")
+        logger.info(f"[debug] === REACHED STEP 9 checkpoint === job={job_id}")
         # 9) MIDI enrichment: requires BOTH supports_midi=True AND source_type="mixed"
         #擷取 MIDI 資料,只有支援 MIDI 的設備才跑
         try:
             with get_db_con() as conn:
                 _supports_midi = device_dao.get_document_device_supports_midi(conn, document_id)
         except Exception as e_midi_check:
-            print(f"⚠️ Could not check supports_midi for doc {document_id}: {e_midi_check}")
+            logger.warning(f"⚠️ Could not check supports_midi for doc {document_id}: {e_midi_check}")
             _supports_midi = False
 
         _source_type = (ctx.get("source_type") or "").strip().lower()
@@ -264,17 +283,15 @@ def process_document_embedding_worker(job_id: str) -> None:
                     extractor_kwargs={"device_name": device_name}
                 )
                 total_midi, midi_pages = midi_pipeline.run(document_id)
-                print(
-                    f"[midi] DONE document={document_id}: "
-                    f"total_midi={total_midi}, pages_processed={midi_pages}"
-                )
+                logger.info(f"[midi] DONE document={document_id}: "
+                    f"total_midi={total_midi}, pages_processed={midi_pages}")
 
                 with get_db_con() as conn:
                     job_dao.set_midi_enrichment(conn, job_id, status="DONE", total=total_midi)
                     conn.commit()
 
             except Exception as e_midi:
-                print(f"⚠️ MIDI pipeline failed for doc {document_id}: {e_midi}")
+                logger.warning(f"⚠️ MIDI pipeline failed for doc {document_id}: {e_midi}")
                 try:
                     with get_db_con() as conn:
                         job_dao.set_midi_enrichment(conn, job_id, status="FAILED", total=0)
@@ -285,7 +302,7 @@ def process_document_embedding_worker(job_id: str) -> None:
             _skip_reason = (
                 f"supports_midi={_supports_midi}, source_type={_source_type!r}"
             )
-            print(f"⏭️ MIDI pipeline skipped for job {job_id} ({_skip_reason})")
+            logger.warning(f"⏭️ MIDI pipeline skipped for job {job_id} ({_skip_reason})")
             try:
                 with get_db_con() as conn:
                     job_dao.set_midi_enrichment(conn, job_id, status="SKIPPED", total=0)
@@ -299,4 +316,4 @@ def process_document_embedding_worker(job_id: str) -> None:
             job_dao.update_job(conn, job_id, status="FAILED", stage="FAILED", progress=100, error=str(e))
             conn.commit()
         # document_id is now safe to access here
-        print(f"❌ Failed to process document {document_id} (job {job_id}): {e}")
+        logger.error(f"❌ Failed to process document {document_id} (job {job_id}): {e}")

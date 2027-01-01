@@ -14,6 +14,7 @@ document
 No chunk refs are stored (midi_chunk_refs not implemented yet).
 """
 from __future__ import annotations
+import logging
 
 import json
 from collections import defaultdict
@@ -24,6 +25,8 @@ from app.service.effects.extractor_factory import EffectExtractorFactory
 from app.service.effects.extract_router import EffectExtractRouter
 from app.service.effects.strategies import BrandExtractStrategy, BrandMatchResult
 from app.dao import midi_dao
+
+logger = logging.getLogger(__name__)
 
 
 class MidiExtractionPipeline:
@@ -58,14 +61,14 @@ class MidiExtractionPipeline:
         """
         Returns: (total_midi_saved, processed_pages)
         """
-        print(f"[midi] pipeline.run document={document_id}")
+        logger.info(f"[midi] pipeline.run document={document_id}")
 
         # 1) Fetch MIDI candidate chunks
         with get_db_con() as conn:
             chunks = midi_dao.get_candidate_midi_chunks(conn, document_id)
 
         if not chunks:
-            print("[midi] no candidate chunks found, exiting")
+            logger.info("[midi] no candidate chunks found, exiting")
             return (0, 0)
 
         # 2) Route to brand strategy (same router as effects pipeline)
@@ -80,10 +83,8 @@ class MidiExtractionPipeline:
 
         # 3) Guard: skip if the matched strategy does not support MIDI extraction
         if not self._strategy.supports_midi():
-            print(
-                f"[midi] strategy={self._match_result.brand_key} does not support MIDI "
-                "extraction. Skipping."
-            )
+            logger.warning(f"[midi] strategy={self._match_result.brand_key} does not support MIDI "
+                "extraction. Skipping.")
             return (0, 0)
 
         # 4) Group chunks by page
@@ -103,24 +104,20 @@ class MidiExtractionPipeline:
             try:
                 if not self._strategy.should_process_midi_page(page_chunks):
                     skipped += 1
-                    print(
-                        f"[midi] page={page} SKIPPED by page gate "
-                        f"(strategy={self._match_result.brand_key})"
-                    )
+                    logger.warning(f"[midi] page={page} SKIPPED by page gate "
+                        f"(strategy={self._match_result.brand_key})")
                     continue
 
-                print(
-                    f"[midi] page={page} PROCESSING "
+                logger.info(f"[midi] page={page} PROCESSING "
                     f"(strategy={self._match_result.brand_key}, "
-                    f"n_chunks={len(page_chunks)})"
-                )
+                    f"n_chunks={len(page_chunks)})")
                 n = self._process_page(page, page_chunks)
                 total_saved += n
 
             except Exception as e:
                 ok  = False
                 err = e
-                print(f"[midi] page={page} FAILED: {e}")
+                logger.warning(f"[midi] page={page} FAILED: {e}")
             finally:
                 processed += 1
                 if on_chunk_done:
@@ -131,14 +128,12 @@ class MidiExtractionPipeline:
                             err,
                         )
                     except Exception as cb_e:
-                        print(f"[midi] on_chunk_done callback error: {cb_e}")
+                        logger.error(f"[midi] on_chunk_done callback error: {cb_e}")
 
-        print(
-            f"[midi] DONE: total_pages={total_pages}, "
+        logger.warning(f"[midi] DONE: total_pages={total_pages}, "
             f"processed={processed}, skipped={skipped}, "
             f"total_saved={total_saved}, "
-            f"brand={self._match_result.brand_key}"
-        )
+            f"brand={self._match_result.brand_key}")
         return (total_saved, processed)
 
     # ------------------------------------------------------------------
@@ -254,7 +249,7 @@ class MidiExtractionPipeline:
 
             if drop_reason:
                 field, value = drop_reason
-                print(f"[midi] dropped '{target_name}': {field}={value} out of MIDI range")
+                logger.info(f"[midi] dropped '{target_name}': {field}={value} out of MIDI range")
                 continue
 
             range_valid.append(e)
@@ -284,5 +279,5 @@ class MidiExtractionPipeline:
             conn.commit()
 
         n_saved = len(id_map)
-        print(f"[midi] page={page} SAVED: entries={n_saved}")
+        logger.info(f"[midi] page={page} SAVED: entries={n_saved}")
         return n_saved

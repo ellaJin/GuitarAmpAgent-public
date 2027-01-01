@@ -23,8 +23,8 @@ def search_local_docs_logic(query: str, user_id: str, device_model_id: str) -> s
     工具逻辑层：将文本转向量，并在该设备的全部公开 kb_source 内检索 chunks
     """
     # （可选但强烈建议）简单日志，方便你确认确实定向到某个设备
-    print("[rag] query =", query)
-    print("[rag] user_id =", user_id, "device_model_id =", device_model_id)
+    logger.info("%s %s", "[rag] query =", query)
+    logger.info("%s %s %s %s", "[rag] user_id =", user_id, "device_model_id =", device_model_id)
 
     # 1) 文本 -> 向量
     query_vec = embeddings.embed_query(query)
@@ -46,15 +46,15 @@ def search_local_docs_logic(query: str, user_id: str, device_model_id: str) -> s
                 "num_results": len(rows),
                 "latency_ms": _latency_ms,
             }))
-            print("[rag] hits =", len(rows))
+            logger.info("%s %s", "[rag] hits =", len(rows))
             for i, r in enumerate(rows[:6]):
                 # r = (content, dist, document_id)
-                print(f"[rag] #{i} dist={r[1]:.4f} doc={r[2]}")
+                logger.info(f"[rag] #{i} dist={r[1]:.4f} doc={r[2]}")
 
             # Drop results that are too far from the question
             close_rows = [r for r in rows if r[1] is not None and r[1] <= MAX_DISTANCE]
             if len(close_rows) < len(rows):
-                print(f"[rag] dropped {len(rows) - len(close_rows)} results with dist > {MAX_DISTANCE}")
+                logger.info(f"[rag] dropped {len(rows) - len(close_rows)} results with dist > {MAX_DISTANCE}")
             rows = close_rows
 
             if not rows:
@@ -69,5 +69,5 @@ def search_local_docs_logic(query: str, user_id: str, device_model_id: str) -> s
             return json.dumps({"content": "\n---\n".join(parts), "source_count": len(rows)})
 
     except Exception as e:
-        print("[rag] ERROR:", repr(e))
+        logger.error("%s %s", "[rag] ERROR:", repr(e))
         return json.dumps({"content": f"Knowledge base retrieval error: {str(e)}", "source_count": 0})

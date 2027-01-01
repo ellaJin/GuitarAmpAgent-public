@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import RedirectResponse
 import urllib.parse
@@ -5,6 +6,8 @@ import urllib.parse
 from app.core.config import settings  # 确保你的 config.py 里有 Google 相关配置
 from app.core.security import create_access_token
 from app.service.google_auth_service import process_google_login
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth/google", tags=["google_auth"])
 
@@ -59,5 +62,5 @@ async def google_callback(code: str):
 
     except Exception as e:
         # 记录日志并跳转回登录页
-        print(f"Google Login Error: {e}")
+        logger.error(f"Google Login Error: {e}")
         return RedirectResponse(url=f"{settings.FRONTEND_URL}/login?error=server_error")

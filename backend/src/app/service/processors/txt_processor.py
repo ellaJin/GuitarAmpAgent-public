@@ -1,5 +1,8 @@
 # app/service/processors/txt_processor.py
+import logging
 from .base import BaseProcessor
+
+logger = logging.getLogger(__name__)
 
 
 class TextProcessor(BaseProcessor):
@@ -17,7 +20,7 @@ class TextProcessor(BaseProcessor):
                 continue
             except Exception as e:
                 # Unknown errors should not crash ingestion.
-                print(f"Failed to read text file ({enc}): {e}")
+                logger.warning(f"Failed to read text file ({enc}): {e}")
                 break
 
         # Last resort: ignore decode errors.

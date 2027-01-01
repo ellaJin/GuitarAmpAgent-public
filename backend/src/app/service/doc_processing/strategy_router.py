@@ -1,7 +1,10 @@
 # app/service/doc_processing/strategy_router.py
+import logging
 from typing import Any, Dict, Optional
 
 from app.service.doc_processing.profiles import ChunkProfile, BOSS_FINE, HELIX_COARSE, DEFAULT_MED
+
+logger = logging.getLogger(__name__)
 
 
 def _norm(s: Optional[str]) -> str:
@@ -32,9 +35,9 @@ def should_run_effect_pipeline(ctx: Dict[str, Any]) -> bool:
     at upload time. No runtime inference is performed here.
     """
     source_type = _norm(ctx.get("source_type"))
-    print(f"Source Type: {source_type}")
+    logger.info(f"Source Type: {source_type}")
     used_effect_pipeline = source_type in _EFFECT_PIPELINE_SOURCE_TYPES
-    print(f"Used Effect Pipeline: {used_effect_pipeline}")
+    logger.info(f"Used Effect Pipeline: {used_effect_pipeline}")
     return used_effect_pipeline
 
 

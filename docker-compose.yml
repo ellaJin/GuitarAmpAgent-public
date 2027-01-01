@@ -10,6 +10,14 @@ services:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # Checks every 5s whether Postgres accepts connections.
+    # $$ tells Compose to pass "$" into the container, so the container's own
+    # POSTGRES_USER / POSTGRES_DB are used (no password needed).
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   backend:
     build: ./backend
@@ -17,8 +25,11 @@ services:
       - ./backend/.env
     environment:
       DB_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+    # Start the backend only after the db healthcheck passes
+    # (before: it only waited for the db container to start, not for Postgres to be ready).
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     ports:
       - "8000:8000"
     volumes:
