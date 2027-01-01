@@ -7,6 +7,7 @@ type Props = {
   messageId?: string;
   userMessage?: string;
   isToneRecipe?: boolean; // ✅ 新增
+  isGuest?: boolean; // guests can't save songs: show a "please log in" note instead
 };
 
 function extractSongName(userMessage: string): string {
@@ -39,12 +40,13 @@ function defaultSongName(userMessage: string, aiContent: string): string {
   return aiContent.trim().split(/\s+/).length > 6 ? `${words}...` : words;
 }
 
-export default function MessageActions({ content, messageId, userMessage = "", isToneRecipe = false }: Props) {
+export default function MessageActions({ content, messageId, userMessage = "", isToneRecipe = false, isGuest = false }: Props) {
   const [copied, setCopied] = useState(false);
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [songName, setSongName] = useState("");
   const [savingToLib, setSavingToLib] = useState(false);
   const [savedToLib, setSavedToLib] = useState(false);
+  const [showGuestNote, setShowGuestNote] = useState(false);
 
   const clean = (content ?? "").trim();
 
@@ -68,6 +70,11 @@ export default function MessageActions({ content, messageId, userMessage = "", i
   };
 
   const openSaveForm = () => {
+    if (isGuest) {
+      // Guests: don't open the song name form, ask them to log in instead
+      setShowGuestNote(true);
+      return;
+    }
     // ✅ 用用戶問題提取歌名，而不是 AI 回應
     setSongName(defaultSongName(userMessage, clean));
     setShowSaveForm(true);
@@ -118,6 +125,20 @@ export default function MessageActions({ content, messageId, userMessage = "", i
               {savingToLib ? "Saving..." : "Save"}
             </button>
             <button type="button" onClick={() => setShowSaveForm(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showGuestNote && (
+        <div className="library-save-form">
+          <div>Guest chats can't be saved. Please log in to save songs.</div>
+          <div className="library-save-form-row">
+            <button className="primary" type="button" onClick={() => (window.location.href = "/login")}>
+              Log in
+            </button>
+            <button type="button" onClick={() => setShowGuestNote(false)}>
               Cancel
             </button>
           </div>

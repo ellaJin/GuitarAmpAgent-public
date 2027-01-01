@@ -62,6 +62,7 @@ def to_chat_query_context(
     user_id: str,
     user_name: str,
     active_device: Optional[Any],
+    is_guest: bool = False,
 ) -> ChatQueryContext:
     """
     Build ChatQueryContext for internal use.
@@ -101,4 +102,5 @@ def to_chat_query_context(
         user_id=user_id,
         user_name=user_name,
         active_device=ad,
+        is_guest=is_guest,
     )

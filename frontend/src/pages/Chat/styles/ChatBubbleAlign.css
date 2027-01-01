@@ -11,9 +11,11 @@
   .message,
   .message-row,
   .message-item,
-  .chat-message,
-  li
+  .chat-message
 ) {
+  /* "li" was removed from this list: it also matched the list items inside
+     AI answers and turned them into flex rows, so bold words were split
+     into columns ("Kn / ob / 2"). */
   display: flex;
   width: 100%;
 }

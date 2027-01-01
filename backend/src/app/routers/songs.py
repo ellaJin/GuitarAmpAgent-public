@@ -5,8 +5,19 @@ from typing import Optional
 
 from app.core.auth import get_current_user_id
 from app.service import song_service
+from app.service import guest_service
+from app.service.auth_service import get_current_user_info
 
 router = APIRouter(prefix="/songs", tags=["Songs"])
+
+
+def _block_guests(user_id: str) -> None:
+    """Guests can't save songs: they have to log in or sign up first."""
+    if guest_service.is_guest(get_current_user_info(user_id) or {}):
+        raise HTTPException(
+            status_code=403,
+            detail="Guest chats can't be saved. Please log in or sign up to save songs.",
+        )
 
 
 class CreateSongRequest(BaseModel):
@@ -27,6 +38,7 @@ def create_song(
     body: CreateSongRequest,
     user_id: str = Depends(get_current_user_id),
 ):
+    _block_guests(user_id)
     return song_service.create_song(
         user_id,
         raw_text=body.raw_text,
@@ -55,6 +67,7 @@ def update_song(
     body: UpdateSongRequest,
     user_id: str = Depends(get_current_user_id),
 ):
+    _block_guests(user_id)
     song = song_service.update_song(
         user_id, song_id, name=body.name, notes=body.notes, raw_text=body.raw_text
     )

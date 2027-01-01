@@ -2,9 +2,12 @@
 from fastapi import HTTPException
 from app.dao import user_dao
 from app.db import get_db_con
+import logging
+
+logger = logging.getLogger(__name__)
 
 
-def enforce_and_consume_query_quota(user_id: str) -> None:
+def enforce_and_consume_query_quota(user_id: str, is_guest: bool = False) -> None:
     """
     Call before running an LLM query. Atomically lazy-resets the user's
     daily quota if the stored date has rolled over, then checks both caps
@@ -21,16 +24,17 @@ def enforce_and_consume_query_quota(user_id: str) -> None:
         return
 
     query_limit, token_limit, query_count, token_count, resets_at = status
-    which = (
-        f"query limit ({query_count}/{query_limit})"
-        if query_count >= query_limit
-        else f"token limit ({token_count}/{token_limit})"
+    # Exact numbers go to the log for developers; users get a plain message.
+    # (Before: "Daily token limit (58740/50000) reached. Resets at 2027-01-02T00:00:00+00:00.")
+    logger.info(
+        "quota reached user=%s queries=%s/%s tokens=%s/%s resets_at=%s",
+        user_id, query_count, query_limit, token_count, token_limit, resets_at,
     )
-
-    raise HTTPException(
-        status_code=429,
-        detail=f"Daily {which} reached. Resets at {resets_at.isoformat()}.",
-    )
+    if is_guest:
+        detail = "You've reached the guest limit. Please log in or sign up to keep chatting."
+    else:
+        detail = "You've reached today's usage limit. It resets at midnight UTC. Please try again later."
+    raise HTTPException(status_code=429, detail=detail)
 
 
 def record_token_usage(user_id: str, tokens_used: int) -> None:

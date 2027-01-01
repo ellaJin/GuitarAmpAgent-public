@@ -5,7 +5,7 @@ Guest mode: try the app without an account.
 - "Continue as guest" creates a temporary user with no password
   (so nobody can log in to it with a password) and an email like guest-xxxx@guest.local.
 - The guest gets a fixed demo device (Helix LT) and a token that lasts 24 hours.
-- Chats are NOT saved for guests. Song Library works (songs belong to the guest user).
+- Chats are NOT saved for guests, and guests can't save songs (routers/songs.py returns 403).
 - Each guest can send at most MAX_GUEST_MESSAGES messages, so the AI API bill can't blow up.
 """
 import logging
