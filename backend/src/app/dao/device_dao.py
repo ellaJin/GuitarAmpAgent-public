@@ -470,8 +470,9 @@ def get_user_devices(conn, user_id: str) -> list[dict]:
 
 def bind_user_device_inactive(conn, user_id: str, device_model_id: str) -> dict:
     """
-    Bind a user to a system device with is_active = false.
-    Does not touch the current active device.
+    Bind a user to a system device.
+    Inactive if the user already has an active device (doesn't touch it);
+    active if they have none (e.g. after removing all devices), so they can chat right away.
     Raises ValueError if device not found, no kb_source, or already bound.
     """
     with conn.cursor() as cur:
@@ -508,14 +509,19 @@ def bind_user_device_inactive(conn, user_id: str, device_model_id: str) -> dict:
         if cur.fetchone():
             raise ValueError("You already have this device in your list.")
 
-        # 4) Insert inactive binding
+        # 4) Insert the binding: active only if the user has no active device
+        cur.execute(
+            "SELECT 1 FROM user_devices WHERE user_id = %s AND is_active = true",
+            (user_id,),
+        )
+        make_active = cur.fetchone() is None
         cur.execute(
             """
             INSERT INTO user_devices (user_id, device_model_id, kb_source_id, is_active)
-            VALUES (%s, %s, %s, false)
+            VALUES (%s, %s, %s, %s)
             RETURNING id
             """,
-            (user_id, device_model_id, kb_source_id),
+            (user_id, device_model_id, kb_source_id, make_active),
         )
         user_device_id = cur.fetchone()[0]
 
@@ -629,3 +635,38 @@ def insert_document_chunks(conn, user_id, document_id, chunks_data):
     """
     with conn.cursor() as cur:
         cur.executemany(sql, chunks_data)
+
+
+def delete_user_device(conn, user_id: str, user_device_id: str) -> None:
+    """
+    Remove a device from the user's list (only the user_devices row).
+    The device model and its manual stay, so it can be added again later.
+    If it was the active device, another device (if any) becomes active.
+    The last device can be removed too; the chat then asks the user to add a device.
+    Raises LookupError if the row isn't this user's.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT is_active FROM user_devices WHERE id = %s AND user_id = %s",
+            (user_device_id, user_id),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise LookupError("Device not found.")
+        was_active = bool(row[0])
+
+        cur.execute(
+            "SELECT id FROM user_devices WHERE user_id = %s AND id <> %s ORDER BY id LIMIT 1",
+            (user_id, user_device_id),
+        )
+        other = cur.fetchone()
+
+        cur.execute(
+            "DELETE FROM user_devices WHERE id = %s AND user_id = %s",
+            (user_device_id, user_id),
+        )
+        if was_active and other:
+            cur.execute(
+                "UPDATE user_devices SET is_active = true WHERE id = %s AND user_id = %s",
+                (other[0], user_id),
+            )
