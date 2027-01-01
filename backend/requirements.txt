@@ -3,26 +3,26 @@ fastapi==0.115.6
 uvicorn[standard]==0.30.6
 psycopg[binary]==3.2.3
 python-dotenv==1.0.1
-python-jose[cryptography]
-passlib[bcrypt]
-pydantic-settings
-python-multipart
-email-validator
-pymupdf
-dashscope
+python-jose[cryptography]==3.5.0
+passlib[bcrypt]==1.10.0
+pydantic-settings==2.15.0
+python-multipart==0.0.37
+email-validator==2.4.0
+pymupdf==2.3
+dashscope==2.2.0
 
 # --- LLM  ---
 langchain>=1.0.0,<1.1.0
 langgraph==1.0.4
 deepagents>=0.1.5
-langchain-openai
+langchain-openai==1.8.11
 ragas==0.4.3
 
 # --- vector process ---
-pypdf
-numpy
-pandas
-tiktoken
+pypdf==7.4.2
+numpy==2.6.0
+pandas==3.1.2
+tiktoken==0.14.0
 
 # --- dependencies (synced from environment) ---
 aiodns
