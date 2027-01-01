@@ -64,7 +64,7 @@ def _prepare_chat(request: ChatRequest, user_id: str):
     # Daily usage limit (queries + tokens) for every user: reserves one query slot
     # now, or raises 429. Done after the device check, so "please activate a device"
     # doesn't use up a slot. If the AI call fails later, the slot is refunded.
-    quota_service.enforce_and_consume_query_quota(user_id)
+    quota_service.enforce_and_consume_query_quota(user_id, is_guest=guest_left is not None)
 
     # 2) Persist user message and resolve conversation_id (before LLM call)
     #    Skipped for guests (conv_id stays None, so the AI answer isn't saved either)
