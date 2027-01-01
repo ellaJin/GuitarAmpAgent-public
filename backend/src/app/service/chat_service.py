@@ -103,10 +103,11 @@ def _build_agent_messages(
         # on the device", because the AI didn't know the user was a guest.
         context_system += (
             "\n\nThe user is in guest mode: this chat is NOT saved, and there is a message limit. "
-            "If the user asks about saving or keeping this chat or your answers, "
-            "say that guest chats are not saved and they can sign up to keep their chats. "
-            "If it is unclear whether they mean saving the chat or saving a preset on the device, "
-            "answer both in one or two short sentences each."
+            "If the user asks about saving, keeping or storing this chat, your answers or "
+            "your instructions, reply ONLY with this and nothing else: "
+            "\"Guest chats can't be saved. If you want to save them, please log in or sign up. Thank you!\" "
+            "Only explain how to save a preset on the device if the user clearly asks about the device "
+            "(for example \"how do I save a preset on my Helix?\")."
         )
 
     messages = _history_to_messages(req)
