@@ -252,6 +252,11 @@ export const useChatLogic = () => {
   // ===== loadConversation(id)：讀取舊對話 =====
   // 從後端讀取舊對話，把 "assistant" 轉回 "ai"，變成前端的格式再顯示。
   // 小改善點：(m: any) 關掉了型別檢查，可以定義後端訊息的型別來取代。
+  // Old chats only store the text, not the route. Tone recipes always have these
+  // two lines, so use them to show Save to Library on old tone recipes too.
+  const looksLikeToneRecipe = (text: string) =>
+    text.includes("Chain:") && text.includes("Key settings");
+
   const loadConversation = async (id: string) => {
     try {
       const { data } = await api.get(`/conversations/${id}`);
@@ -259,7 +264,7 @@ export const useChatLogic = () => {
         id: m.id,
         role: (m.role === "assistant" ? "ai" : "user") as "user" | "ai",
         content: m.content,
-        isToneRecipe: false, // 舊對話不顯示 Save to Library
+        isToneRecipe: m.role === "assistant" && looksLikeToneRecipe(m.content ?? ""),
       }));
       setMessages(msgs);
       setConversationId(id);
