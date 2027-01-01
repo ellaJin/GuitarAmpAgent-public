@@ -239,8 +239,14 @@ export default function Chat() {
             />
             {/* While the AI is answering, Send turns into Stop */}
             {loading ? (
-              <button className="send-btn" onClick={stopAnswer} type="button">
-                Stop
+              <button
+                className="send-btn stop-btn"
+                onClick={stopAnswer}
+                type="button"
+                aria-label="Stop answering"
+                title="Stop"
+              >
+                <span className="stop-square" />
               </button>
             ) : (
               <button className="send-btn" onClick={handleSend} disabled={!input.trim()}>

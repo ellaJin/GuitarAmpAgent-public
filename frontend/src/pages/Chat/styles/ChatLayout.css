@@ -225,3 +225,18 @@
 .chat-right-panel {
   overflow: hidden;
 }
+
+/* Stop button: a square, like a media "stop" icon */
+.send-btn.stop-btn {
+  width: 52px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.stop-square {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: currentColor;
+}
