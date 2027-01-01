@@ -147,6 +147,15 @@ export const useChatLogic = () => {
         window.location.href = "/login";
         return;
       }
+      if (res.status === 403) {
+        // No device yet: show "please add your device" instead of a generic error
+        const body = await res.json().catch(() => null);
+        setAiMessage({
+          role: "ai",
+          content: typeof body?.detail === "string" ? body.detail : "Before you start to talk to AI, please add your device.",
+        });
+        return;
+      }
       if (res.status === 429) {
         // 用量上限：訪客的 10 則用完，或一般帳號今天的次數 / token 用完。
         // 顯示後端的說明（例如請註冊，或什麼時候重置）

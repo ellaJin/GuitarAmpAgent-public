@@ -6,12 +6,22 @@ import { useMyDevices, type UserDevice } from "./useMyDevices";
 
 export default function MyDevices() {
   const navigate = useNavigate();
-  const { devices, loading, activating, activateDevice, resolveImageUrl } = useMyDevices();
+  const { devices, loading, activating, removing, activateDevice, removeDevice, resolveImageUrl } = useMyDevices();
 
   // Tracks which card is showing the inline confirmation
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
+  // Tracks which card is asking "Remove this device?"
+  const [removeConfirmId, setRemoveConfirmId] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+
   const activeDevice = devices.find((d) => d.is_active);
+
+  const handleRemoveYes = async (userDeviceId: string) => {
+    const err = await removeDevice(userDeviceId);
+    setRemoveConfirmId(null);
+    setRemoveError(err);
+  };
 
   const handleActivateClick = (userDeviceId: string) => {
     setConfirmingId(userDeviceId);
@@ -54,10 +64,24 @@ export default function MyDevices() {
       {loading && <div className="mydevices-empty">Loading...</div>}
 
       {!loading && devices.length === 0 && (
-        <div className="mydevices-empty">
-          No devices yet. Click "+ Add Device" to bind your first device.
+        // No devices: a clear card in the middle, with its own Add Device button
+        <div className="mydevices-empty-card">
+          <div className="mydevices-empty-icon">🎸</div>
+          <div className="mydevices-empty-title">Add your device to get started</div>
+          <div className="mydevices-empty-text">
+            Before you start to talk to AI, please add your device.
+          </div>
+          <button
+            className="mydevices-empty-btn"
+            type="button"
+            onClick={() => navigate("/onboarding/device?from=devices")}
+          >
+            + Add Device
+          </button>
         </div>
       )}
+
+      {removeError && <div className="mydevices-error">{removeError}</div>}
 
       {!loading && devices.length > 0 && (
         <div className="mydevices-grid">
@@ -65,6 +89,8 @@ export default function MyDevices() {
             const imageUrl = resolveImageUrl(device.image_url);
             const isConfirming = confirmingId === device.user_device_id;
             const isActivating = activating === device.user_device_id;
+            const isRemoveConfirming = removeConfirmId === device.user_device_id;
+            const isRemoving = removing === device.user_device_id;
 
             return (
               <div
@@ -95,8 +121,8 @@ export default function MyDevices() {
                   )}
                 </div>
 
-                {/* Actions — only for non-active devices */}
-                {!device.is_active && (
+                {/* Actions: Activate only for non-active devices; Remove for every device */}
+                {(
                   <div className="device-card-actions">
                     {isConfirming ? (
                       <div className="device-confirm-row">
@@ -125,15 +151,57 @@ export default function MyDevices() {
                           </button>
                         </div>
                       </div>
+                    ) : isRemoveConfirming ? (
+                      <div className="device-confirm-row">
+                        <span className="device-confirm-label">
+                          Remove <strong>{deviceDisplayName(device)}</strong> from your devices?
+                          {device.is_active && devices.length > 1 && (
+                            <><br />Another device will become active.</>
+                          )}
+                        </span>
+                        <div className="device-confirm-btns">
+                          <button
+                            className="device-confirm-yes device-remove-yes"
+                            type="button"
+                            onClick={() => handleRemoveYes(device.user_device_id)}
+                            disabled={isRemoving}
+                          >
+                            {isRemoving ? "Removing..." : "Remove"}
+                          </button>
+                          <button
+                            className="device-confirm-no"
+                            type="button"
+                            onClick={() => setRemoveConfirmId(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
                     ) : (
-                      <button
-                        className="device-activate-btn"
-                        type="button"
-                        onClick={() => handleActivateClick(device.user_device_id)}
-                        disabled={!!activating}
-                      >
-                        Activate
-                      </button>
+                      <>
+                        {!device.is_active && (
+                          <button
+                            className="device-activate-btn"
+                            type="button"
+                            onClick={() => handleActivateClick(device.user_device_id)}
+                            disabled={!!activating || !!removing}
+                          >
+                            Activate
+                          </button>
+                        )}
+                        <button
+                          className="device-remove-btn"
+                          type="button"
+                          onClick={() => {
+                            setConfirmingId(null);
+                            setRemoveError(null);
+                            setRemoveConfirmId(device.user_device_id);
+                          }}
+                          disabled={!!activating || !!removing}
+                        >
+                          Remove
+                        </button>
+                      </>
                     )}
                   </div>
                 )}

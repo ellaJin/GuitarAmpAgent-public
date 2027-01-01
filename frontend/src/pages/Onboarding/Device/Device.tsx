@@ -1,9 +1,11 @@
 // src/pages/Onboarding/Device/Device.tsx
 import React, { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import "./Device.css";
 import { useDevice } from "./useDevice";
 
 export default function Device() {
+  const navigate = useNavigate();
   const {
     loading,
     showForm,
@@ -203,7 +205,9 @@ export default function Device() {
                 <button
                   className="text-link-btn"
                   type="button"
-                  onClick={() => setShowForm(false)}
+                  // Adding another device (came from My Devices): Back goes to the chat.
+                  // First-time setup has no device yet, so it goes back to the intro step.
+                  onClick={() => (isAddMode ? navigate("/chat") : setShowForm(false))}
                   disabled={loading}
                 >
                   Back

@@ -45,10 +45,26 @@ export function useMyDevices() {
     }
   }, []);
 
+  // Remove a device from the list. Returns an error message, or null if it worked.
+  const [removing, setRemoving] = useState<string | null>(null); // user_device_id being removed
+  const removeDevice = useCallback(async (userDeviceId: string): Promise<string | null> => {
+    setRemoving(userDeviceId);
+    try {
+      const { data } = await api.delete<UserDevice[]>(`/devices/my/${userDeviceId}`);
+      setDevices(data ?? []);
+      return null;
+    } catch (err: any) {
+      console.error("[useMyDevices] remove failed:", err);
+      return err?.response?.data?.detail ?? "Couldn't remove this device. Please try again.";
+    } finally {
+      setRemoving(null);
+    }
+  }, []);
+
   const resolveImageUrl = (path: string | null): string | null => {
     if (!path) return null;
     return `${API_BASE_URL}${path}`;
   };
 
-  return { devices, loading, activating, fetchDevices, activateDevice, resolveImageUrl };
+  return { devices, loading, activating, removing, fetchDevices, activateDevice, removeDevice, resolveImageUrl };
 }
