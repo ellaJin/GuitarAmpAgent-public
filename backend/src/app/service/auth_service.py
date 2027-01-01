@@ -3,6 +3,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from fastapi import HTTPException
+from psycopg.errors import UniqueViolation
 from app.dao import user_dao, pending_registration_dao, rate_limit_dao
 from app.db import get_db_con  # 引入连接管理
 from app.core.security import hash_password, verify_password
@@ -12,6 +13,7 @@ import json
 CODE_TTL_MINUTES = 10
 RESEND_COOLDOWN_SECONDS = 60
 MAX_ATTEMPTS = 5
+MAX_LOGIN_FAILS = 5  # wrong passwords per IP + email, per 15 minutes
 
 
 def enforce_register_rate_limit(client_ip: str) -> None:
@@ -93,27 +95,43 @@ def verify_registration_code(data):
             raise HTTPException(status_code=400, detail="Incorrect code.")
 
         user_id = str(uuid4())
-        user_dao.create_email_user(conn, user_id, email, password_hash, display_name)
+        try:
+            user_dao.create_email_user(conn, user_id, email, password_hash, display_name)
+        except UniqueViolation:
+            # Two verify requests at the same time, or the email was registered
+            # another way meanwhile. The DB unique rule catches it; return 400, not 500.
+            raise HTTPException(status_code=400, detail="Email already registered")
         pending_registration_dao.delete_pending(conn, email)
 
     return user_id
 
 
-def authenticate_user(data):
+def authenticate_user(data, client_ip: str = "unknown"):
     email = data.email.lower().strip()
+    key = f"login:{client_ip}:{email}"
 
     with get_db_con() as conn:
+        # Too many wrong passwords recently -> stop here (slows down password guessing).
+        if rate_limit_dao.is_blocked(conn, key, MAX_LOGIN_FAILS):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed logins. Please try again in 15 minutes.",
+            )
         try:
             # 1. 通过 DAO 获取用户信息 (传入 conn)
             row = user_dao.get_user_by_email(conn, email)
             if not row:
+                rate_limit_dao.check_and_increment(conn, key, MAX_LOGIN_FAILS)
                 return None
 
             user_id, password_hash = str(row[0]), row[1]
 
             # 2. 业务逻辑校验
             if not password_hash or not verify_password(data.password, password_hash):
+                rate_limit_dao.check_and_increment(conn, key, MAX_LOGIN_FAILS)
                 return None
+
+            rate_limit_dao.clear(conn, key)
 
             # 3. 通过 DAO 更新登录时间 (传入 conn)
             user_dao.update_last_login(conn, user_id)

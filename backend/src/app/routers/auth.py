@@ -30,9 +30,9 @@ def verify_registration(data: VerifyCodeIn):
 
 
 @router.post("/login", response_model=TokenOut)
-def login(data: LoginIn):
-    # service
-    user_id = auth_service.authenticate_user(data)
+def login(data: LoginIn, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    user_id = auth_service.authenticate_user(data, client_ip)
 
     if not user_id:
         raise HTTPException(
