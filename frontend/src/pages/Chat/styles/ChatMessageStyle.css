@@ -69,6 +69,13 @@
   box-shadow: 0 1px 2px rgba(0,0,0,0.04);
 }
 
+/* AI answers are rendered from Markdown to HTML. pre-wrap (from the base
+   bubble style) showed every newline between HTML tags as a blank line,
+   which made big empty gaps. Tone recipes keep pre-wrap on their own div. */
+.chat-right-panel .chat-messages .message-bubble.ai {
+  white-space: normal;
+}
+
 /* 5) Assistant bubble (右邊) */
 .chat-right-panel .chat-messages :where(
   .message-bubble.ai,
